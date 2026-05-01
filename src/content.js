@@ -1,0 +1,408 @@
+(function () {
+  "use strict";
+
+  var root = typeof globalThis !== "undefined" ? globalThis : window;
+  var VERSION = "0.1.3";
+
+  if (root.__libreFuriganaLoaded && root.__libreFuriganaVersion === VERSION) {
+    return;
+  }
+  root.__libreFuriganaLoaded = true;
+  root.__libreFuriganaVersion = VERSION;
+
+  var api = typeof browser !== "undefined" ? browser : null;
+  var helpers = root.LibreFurigana || window.LibreFurigana;
+  var analyzer = root.kuromoji || window.kuromoji;
+  var DEFAULT_SETTINGS = {
+    enabled: true,
+    readingScript: "hiragana"
+  };
+  var SKIP_SELECTOR = [
+    "ruby",
+    "rt",
+    "rp",
+    "script",
+    "style",
+    "noscript",
+    "textarea",
+    "input",
+    "select",
+    "option",
+    "pre",
+    "code",
+    "kbd",
+    "samp",
+    "svg",
+    "math",
+    "canvas",
+    "iframe",
+    "[contenteditable='']",
+    "[contenteditable='true']",
+    "[data-libre-furigana-ignore]"
+  ].join(",");
+
+  var settings = Object.assign({}, DEFAULT_SETTINGS);
+  var tokenizer = null;
+  var tokenizerPromise = null;
+  var observer = null;
+  var pendingRoots = new Set();
+  var scheduled = false;
+  var processing = false;
+  var state = {
+    version: VERSION,
+    loaded: true,
+    enabled: true,
+    tokenizer: "not-started",
+    lastError: "",
+    lastRun: "",
+    textNodesChanged: 0,
+    rubiesAdded: 0,
+    url: window.location.href
+  };
+
+  function stringifyError(error) {
+    if (!error) {
+      return "";
+    }
+    if (typeof error === "string") {
+      return error;
+    }
+    return error.message || error.name || String(error);
+  }
+
+  function setError(message, error) {
+    state.lastError = error ? message + ": " + stringifyError(error) : message;
+    console.error("Libre Furigana: " + state.lastError);
+  }
+
+  function clearError() {
+    state.lastError = "";
+  }
+
+  function getStatus() {
+    return Object.assign({}, state, {
+      rubyElements: document.querySelectorAll("ruby.libre-furigana").length
+    });
+  }
+
+  function getSettings() {
+    if (!api) {
+      return Promise.resolve(Object.assign({}, DEFAULT_SETTINGS));
+    }
+    return api.storage.local.get(DEFAULT_SETTINGS).then(function (stored) {
+      return Object.assign({}, DEFAULT_SETTINGS, stored);
+    });
+  }
+
+  function ensureTokenizer() {
+    if (tokenizer) {
+      return Promise.resolve(tokenizer);
+    }
+
+    if (!tokenizerPromise) {
+      state.tokenizer = "loading";
+      tokenizerPromise = new Promise(function (resolve, reject) {
+        if (!api || !api.runtime || !api.runtime.getURL) {
+          reject(new Error("extension API is not available"));
+          return;
+        }
+        if (!analyzer || !analyzer.builder) {
+          reject(new Error("kuromoji.js is not available"));
+          return;
+        }
+
+        var dictionaryPath = api.runtime.getURL("vendor/kuromoji/dict/");
+        analyzer.builder({ dicPath: dictionaryPath }).build(function (error, builtTokenizer) {
+          if (error) {
+            reject(error);
+            return;
+          }
+          tokenizer = builtTokenizer;
+          state.tokenizer = "ready";
+          clearError();
+          resolve(builtTokenizer);
+        });
+      });
+    }
+
+    return tokenizerPromise;
+  }
+
+  function parentElementFor(node) {
+    if (!node) {
+      return null;
+    }
+    return node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+  }
+
+  function shouldSkipElement(element) {
+    if (!element) {
+      return true;
+    }
+    if (element.closest(SKIP_SELECTOR)) {
+      return true;
+    }
+    return Boolean(element.isContentEditable);
+  }
+
+  function shouldSkipTextNode(node) {
+    var text = node.nodeValue || "";
+    if (!helpers.textHasKanji(text)) {
+      return true;
+    }
+    return shouldSkipElement(parentElementFor(node));
+  }
+
+  function collectTextNodes(root) {
+    var nodes = [];
+
+    if (root.nodeType === Node.TEXT_NODE) {
+      if (!shouldSkipTextNode(root)) {
+        nodes.push(root);
+      }
+      return nodes;
+    }
+
+    if (root.nodeType !== Node.ELEMENT_NODE || shouldSkipElement(root)) {
+      return nodes;
+    }
+
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        return shouldSkipTextNode(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+    });
+
+    var node = walker.nextNode();
+    while (node) {
+      nodes.push(node);
+      node = walker.nextNode();
+    }
+
+    return nodes;
+  }
+
+  function processTextNode(node) {
+    if (!node.isConnected || shouldSkipTextNode(node)) {
+      return;
+    }
+
+    var text = node.nodeValue || "";
+    var tokens = tokenizer.tokenize(text);
+    if (!tokens.some(helpers.tokenNeedsReading)) {
+      return;
+    }
+
+    var fragment = helpers.createAnnotatedFragment(document, text, tokens, settings);
+    if (fragment) {
+      state.textNodesChanged += 1;
+      state.rubiesAdded += fragment.querySelectorAll("ruby.libre-furigana").length;
+      node.replaceWith(fragment);
+    }
+  }
+
+  function processRoot(root) {
+    collectTextNodes(root).forEach(processTextNode);
+  }
+
+  function scheduleRoot(root) {
+    if (!root || !settings.enabled) {
+      return;
+    }
+
+    var candidate = root.nodeType === Node.TEXT_NODE ? root.parentNode : root;
+    if (!candidate || candidate.nodeType !== Node.ELEMENT_NODE || shouldSkipElement(candidate)) {
+      return;
+    }
+
+    pendingRoots.add(candidate);
+    if (!scheduled) {
+      scheduled = true;
+      window.setTimeout(processPendingRoots, 75);
+    }
+  }
+
+  function processPendingRoots() {
+    scheduled = false;
+    if (processing || !settings.enabled || pendingRoots.size === 0) {
+      return;
+    }
+
+    processing = true;
+    var roots = Array.from(pendingRoots);
+    pendingRoots.clear();
+
+    ensureTokenizer()
+      .then(function () {
+        roots.forEach(function (root) {
+          if (root.isConnected) {
+            processRoot(root);
+          }
+        });
+        state.lastRun = new Date().toISOString();
+      })
+      .catch(function (error) {
+        tokenizerPromise = null;
+        state.tokenizer = "error";
+        pendingRoots.clear();
+        setError("could not load the tokenizer", error);
+      })
+      .finally(function () {
+        processing = false;
+        if (!state.lastError && pendingRoots.size > 0) {
+          scheduleRoot(document.body);
+        }
+      });
+  }
+
+  function unwrapRuby(ruby) {
+    var surface = ruby.getAttribute("data-libre-furigana-surface");
+    if (!surface) {
+      var rb = ruby.querySelector("rb");
+      surface = rb ? rb.textContent : ruby.firstChild ? ruby.firstChild.textContent : ruby.textContent;
+    }
+    ruby.replaceWith(document.createTextNode(surface || ""));
+  }
+
+  function removeAnnotations(root) {
+    if (!root) {
+      return;
+    }
+
+    var rubies = [];
+    if (root.nodeType === Node.ELEMENT_NODE && root.matches("ruby.libre-furigana")) {
+      rubies.push(root);
+    }
+    if (root.querySelectorAll) {
+      rubies = rubies.concat(Array.from(root.querySelectorAll("ruby.libre-furigana")));
+    }
+
+    rubies.forEach(unwrapRuby);
+    if (root.normalize) {
+      root.normalize();
+    }
+  }
+
+  function handleMutations(mutations) {
+    if (!settings.enabled) {
+      return;
+    }
+
+    mutations.forEach(function (mutation) {
+      if (mutation.type === "characterData") {
+        scheduleRoot(mutation.target);
+        return;
+      }
+
+      Array.from(mutation.addedNodes).forEach(function (node) {
+        scheduleRoot(node);
+      });
+    });
+  }
+
+  function watchDocument() {
+    if (observer || !document.body) {
+      return;
+    }
+
+    observer = new MutationObserver(handleMutations);
+    observer.observe(document.body, {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+  }
+
+  function reprocessPage() {
+    pendingRoots.clear();
+    removeAnnotations(document.body);
+    scheduleRoot(document.body);
+  }
+
+  function watchMessages() {
+    if (!api || !api.runtime || !api.runtime.onMessage) {
+      return;
+    }
+
+    api.runtime.onMessage.addListener(function (message) {
+      if (!message || message.type !== "libre-furigana-refresh") {
+        if (message && message.type === "libre-furigana-status") {
+          return Promise.resolve(getStatus());
+        }
+        return undefined;
+      }
+      if (settings.enabled) {
+        reprocessPage();
+      }
+      return Promise.resolve(getStatus());
+    });
+  }
+
+  function watchSettings() {
+    if (!api || !api.storage || !api.storage.onChanged) {
+      return;
+    }
+
+    api.storage.onChanged.addListener(function (changes, areaName) {
+      if (areaName !== "local") {
+        return;
+      }
+
+      var wasEnabled = settings.enabled;
+      var oldReadingScript = settings.readingScript;
+
+      if (changes.enabled) {
+        settings.enabled = changes.enabled.newValue !== false;
+        state.enabled = settings.enabled;
+      }
+      if (changes.readingScript) {
+        settings.readingScript = changes.readingScript.newValue === "katakana" ? "katakana" : "hiragana";
+      }
+
+      if (!settings.enabled) {
+        pendingRoots.clear();
+        removeAnnotations(document.body);
+        return;
+      }
+
+      if (!wasEnabled || oldReadingScript !== settings.readingScript) {
+        reprocessPage();
+      }
+    });
+  }
+
+  function start() {
+    watchMessages();
+
+    if (!helpers) {
+      setError("helper script did not load");
+      return;
+    }
+    if (!analyzer) {
+      setError("kuromoji.js did not load");
+      return;
+    }
+    if (!document.body) {
+      setError("document body is not available");
+      return;
+    }
+
+    getSettings().then(function (loadedSettings) {
+      settings = loadedSettings;
+      state.enabled = settings.enabled;
+      watchDocument();
+      watchSettings();
+      if (settings.enabled) {
+        scheduleRoot(document.body);
+      }
+    }).catch(function (error) {
+      setError("could not read settings", error);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+})();

@@ -1,0 +1,9 @@
+ruby.libre-furigana {
+  ruby-position: over;
+}
+
+ruby.libre-furigana rt.libre-furigana-reading {
+  font-size: 0.55em;
+  line-height: 1;
+  user-select: none;
+}

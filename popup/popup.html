@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="popup.css">
+    <title>Libre Furigana</title>
+  </head>
+  <body>
+    <main>
+      <h1>Libre Furigana</h1>
+
+      <label class="row">
+        <span>Enabled</span>
+        <input id="enabled" type="checkbox">
+      </label>
+
+      <label class="field">
+        <span>Reading</span>
+        <select id="readingScript">
+          <option value="hiragana">Hiragana</option>
+          <option value="katakana">Katakana</option>
+        </select>
+      </label>
+
+      <button id="refresh" type="button">Apply to page</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

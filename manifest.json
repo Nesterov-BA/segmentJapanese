@@ -1,0 +1,52 @@
+{
+  "manifest_version": 2,
+  "name": "Libre Furigana",
+  "version": "0.1.3",
+  "description": "Adds furigana to Japanese web pages using only local permissively licensed software and data.",
+  "permissions": [
+    "<all_urls>",
+    "activeTab",
+    "storage"
+  ],
+  "browser_action": {
+    "default_title": "Libre Furigana",
+    "default_popup": "popup/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "vendor/kuromoji/kuromoji.js",
+        "src/furigana.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    "vendor/kuromoji/dict/base.dat.gz",
+    "vendor/kuromoji/dict/cc.dat.gz",
+    "vendor/kuromoji/dict/check.dat.gz",
+    "vendor/kuromoji/dict/tid.dat.gz",
+    "vendor/kuromoji/dict/tid_map.dat.gz",
+    "vendor/kuromoji/dict/tid_pos.dat.gz",
+    "vendor/kuromoji/dict/unk.dat.gz",
+    "vendor/kuromoji/dict/unk_char.dat.gz",
+    "vendor/kuromoji/dict/unk_compat.dat.gz",
+    "vendor/kuromoji/dict/unk_invoke.dat.gz",
+    "vendor/kuromoji/dict/unk_map.dat.gz",
+    "vendor/kuromoji/dict/unk_pos.dat.gz"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "libre-furigana@example.local",
+      "strict_min_version": "109.0"
+    }
+  }
+}
