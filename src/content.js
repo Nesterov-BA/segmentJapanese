@@ -2,7 +2,8 @@
   "use strict";
 
   var root = typeof globalThis !== "undefined" ? globalThis : window;
-  var VERSION = "0.1.4";
+  var VERSION = "0.1.6";
+  var DICTIONARY_PATH_MARKER = "__libre_furigana_dict__";
 
   if (root.__libreFuriganaLoaded && root.__libreFuriganaVersion === VERSION) {
     return;
@@ -59,6 +60,44 @@
     url: window.location.href
   };
 
+  function rewriteDictionaryUrl(url) {
+    var marker = DICTIONARY_PATH_MARKER + "/";
+    var text = String(url || "");
+    var markerIndex = text.indexOf(marker);
+
+    if (markerIndex < 0) {
+      return url;
+    }
+
+    var filename = text.slice(markerIndex + marker.length).split(/[?#]/)[0];
+    return api.runtime.getURL("vendor/kuromoji/dict/" + filename);
+  }
+
+  function withDictionaryUrlRewrite(work) {
+    var OriginalXMLHttpRequest = root.XMLHttpRequest;
+
+    if (!OriginalXMLHttpRequest) {
+      return work();
+    }
+
+    root.XMLHttpRequest = function LibreFuriganaXMLHttpRequest() {
+      var request = new OriginalXMLHttpRequest();
+      var originalOpen = request.open;
+
+      request.open = function (method, url) {
+        var args = Array.prototype.slice.call(arguments);
+        args[1] = rewriteDictionaryUrl(url);
+        return originalOpen.apply(request, args);
+      };
+
+      return request;
+    };
+
+    return work().finally(function () {
+      root.XMLHttpRequest = OriginalXMLHttpRequest;
+    });
+  }
+
   function stringifyError(error) {
     if (!error) {
       return "";
@@ -100,26 +139,27 @@
 
     if (!tokenizerPromise) {
       state.tokenizer = "loading";
-      tokenizerPromise = new Promise(function (resolve, reject) {
-        if (!api || !api.runtime || !api.runtime.getURL) {
-          reject(new Error("extension API is not available"));
-          return;
-        }
-        if (!analyzer || !analyzer.builder) {
-          reject(new Error("kuromoji.js is not available"));
-          return;
-        }
-
-        var dictionaryPath = api.runtime.getURL("vendor/kuromoji/dict/");
-        analyzer.builder({ dicPath: dictionaryPath }).build(function (error, builtTokenizer) {
-          if (error) {
-            reject(error);
+      tokenizerPromise = withDictionaryUrlRewrite(function () {
+        return new Promise(function (resolve, reject) {
+          if (!api || !api.runtime || !api.runtime.getURL) {
+            reject(new Error("extension API is not available"));
             return;
           }
-          tokenizer = builtTokenizer;
-          state.tokenizer = "ready";
-          clearError();
-          resolve(builtTokenizer);
+          if (!analyzer || !analyzer.builder) {
+            reject(new Error("kuromoji.js is not available"));
+            return;
+          }
+
+          analyzer.builder({ dicPath: DICTIONARY_PATH_MARKER }).build(function (error, builtTokenizer) {
+            if (error) {
+              reject(error);
+              return;
+            }
+            tokenizer = builtTokenizer;
+            state.tokenizer = "ready";
+            clearError();
+            resolve(builtTokenizer);
+          });
         });
       });
     }

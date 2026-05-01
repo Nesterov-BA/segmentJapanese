@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Libre Furigana",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Adds furigana to Japanese web pages using only local permissively licensed software and data.",
   "icons": {
     "48": "icons/libre-furigana.svg",

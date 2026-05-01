@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Libre Furigana">
+  <rect width="128" height="128" rx="18" fill="#2f3136"/>
+  <text
+    x="64"
+    y="34"
+    text-anchor="middle"
+    fill="#f4f3ee"
+    font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, Yu Gothic, Meiryo, sans-serif"
+    font-size="24"
+    font-weight="700">とも</text>
+  <text
+    x="64"
+    y="105"
+    text-anchor="middle"
+    fill="#f4f3ee"
+    font-family="Hiragino Sans, Hiragino Kaku Gothic ProN, Yu Gothic, Meiryo, sans-serif"
+    font-size="78"
+    font-weight="700">友</text>
+</svg>
