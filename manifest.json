@@ -1,8 +1,13 @@
 {
   "manifest_version": 2,
   "name": "Libre Furigana",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Adds furigana to Japanese web pages using only local permissively licensed software and data.",
+  "icons": {
+    "48": "icons/libre-furigana.svg",
+    "96": "icons/libre-furigana.svg",
+    "128": "icons/libre-furigana.svg"
+  },
   "permissions": [
     "<all_urls>",
     "activeTab",
@@ -10,7 +15,12 @@
   ],
   "browser_action": {
     "default_title": "Libre Furigana",
-    "default_popup": "popup/popup.html"
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/libre-furigana.svg",
+      "32": "icons/libre-furigana.svg",
+      "48": "icons/libre-furigana.svg"
+    }
   },
   "content_scripts": [
     {
