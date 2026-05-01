@@ -16,7 +16,6 @@ function plain(value) {
 }
 
 assert.strictEqual(helpers.katakanaToHiragana("ニホンゴ"), "にほんご");
-assert.strictEqual(helpers.hiraganaToKatakana("にほんご"), "ニホンゴ");
 assert.strictEqual(helpers.textHasKanji("日本語"), true);
 assert.strictEqual(helpers.textHasKanji("かな"), false);
 
@@ -41,11 +40,6 @@ assert.deepStrictEqual(
     { type: "ruby", text: "込", reading: "こ" },
     { type: "text", text: "む" }
   ]
-);
-
-assert.deepStrictEqual(
-  plain(helpers.createRubyPlan("日本語", "ニホンゴ", { readingScript: "katakana" })),
-  [{ type: "ruby", text: "日本語", reading: "ニホンゴ" }]
 );
 
 assert.deepStrictEqual(

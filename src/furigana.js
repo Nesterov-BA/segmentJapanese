@@ -23,17 +23,6 @@
     });
   }
 
-  function hiraganaToKatakana(text) {
-    return String(text || "").replace(/[\u3041-\u3096]/g, function (char) {
-      return String.fromCharCode(char.charCodeAt(0) + 0x60);
-    });
-  }
-
-  function normalizeReading(reading, outputScript) {
-    var hiragana = katakanaToHiragana(reading);
-    return outputScript === "katakana" ? hiraganaToKatakana(hiragana) : hiragana;
-  }
-
   function groupSurface(surface) {
     var groups = [];
     Array.from(surface).forEach(function (char) {
@@ -94,8 +83,7 @@
     return readingIndex === readingHiragana.length ? result : null;
   }
 
-  function createRubyPlan(surface, rawReading, options) {
-    var outputScript = options && options.readingScript === "katakana" ? "katakana" : "hiragana";
+  function createRubyPlan(surface, rawReading) {
     var readingHiragana = katakanaToHiragana(rawReading);
 
     if (!surface || !textHasKanji(surface) || !readingHiragana || readingHiragana === "*") {
@@ -113,7 +101,7 @@
       return {
         type: "ruby",
         text: part.text,
-        reading: normalizeReading(part.reading, outputScript)
+        reading: katakanaToHiragana(part.reading)
       };
     });
   }
@@ -218,7 +206,6 @@
     createAnnotatedFragment: createAnnotatedFragment,
     createRubyPlan: createRubyPlan,
     getTokenReading: getTokenReading,
-    hiraganaToKatakana: hiraganaToKatakana,
     katakanaToHiragana: katakanaToHiragana,
     textHasJapanese: textHasJapanese,
     textHasKanji: textHasKanji,

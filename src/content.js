@@ -2,7 +2,7 @@
   "use strict";
 
   var root = typeof globalThis !== "undefined" ? globalThis : window;
-  var VERSION = "0.1.3";
+  var VERSION = "0.1.4";
 
   if (root.__libreFuriganaLoaded && root.__libreFuriganaVersion === VERSION) {
     return;
@@ -14,8 +14,7 @@
   var helpers = root.LibreFurigana || window.LibreFurigana;
   var analyzer = root.kuromoji || window.kuromoji;
   var DEFAULT_SETTINGS = {
-    enabled: true,
-    readingScript: "hiragana"
+    enabled: true
   };
   var SKIP_SELECTOR = [
     "ruby",
@@ -349,14 +348,9 @@
       }
 
       var wasEnabled = settings.enabled;
-      var oldReadingScript = settings.readingScript;
-
       if (changes.enabled) {
         settings.enabled = changes.enabled.newValue !== false;
         state.enabled = settings.enabled;
-      }
-      if (changes.readingScript) {
-        settings.readingScript = changes.readingScript.newValue === "katakana" ? "katakana" : "hiragana";
       }
 
       if (!settings.enabled) {
@@ -365,7 +359,7 @@
         return;
       }
 
-      if (!wasEnabled || oldReadingScript !== settings.readingScript) {
+      if (!wasEnabled) {
         reprocessPage();
       }
     });

@@ -2,11 +2,9 @@
   "use strict";
 
   var DEFAULT_SETTINGS = {
-    enabled: true,
-    readingScript: "hiragana"
+    enabled: true
   };
   var enabled = document.getElementById("enabled");
-  var readingScript = document.getElementById("readingScript");
   var refresh = document.getElementById("refresh");
   var status = document.getElementById("status");
   var FILES = [
@@ -28,8 +26,7 @@
 
   function saveSettings() {
     browser.storage.local.set({
-      enabled: enabled.checked,
-      readingScript: readingScript.value
+      enabled: enabled.checked
     });
   }
 
@@ -111,11 +108,9 @@
 
   browser.storage.local.get(DEFAULT_SETTINGS).then(function (settings) {
     enabled.checked = settings.enabled !== false;
-    readingScript.value = settings.readingScript === "katakana" ? "katakana" : "hiragana";
     showCurrentStatus();
   });
 
   enabled.addEventListener("change", saveSettings);
-  readingScript.addEventListener("change", saveSettings);
   refresh.addEventListener("click", applyToCurrentTab);
 })();

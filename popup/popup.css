@@ -17,8 +17,7 @@ h1 {
   margin: 0 0 14px;
 }
 
-.row,
-.field {
+.row {
   align-items: center;
   display: flex;
   justify-content: space-between;
@@ -26,13 +25,6 @@ h1 {
   margin: 10px 0;
 }
 
-.field {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 6px;
-}
-
-select,
 button {
   box-sizing: border-box;
   font: inherit;
