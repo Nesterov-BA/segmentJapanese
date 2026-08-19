@@ -2,8 +2,10 @@
   "use strict";
 
   var KANJI_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3005\u3006]/;
-  var JAPANESE_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3005\u3006]/;
-  var KANA_CHAR_RE = /[\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc\u30fd-\u30ff]/;
+  var JAPANESE_RE =
+    /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3005\u3006]/;
+  var KANA_CHAR_RE =
+    /[\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc\u30fd-\u30ff]/;
 
   function textHasKanji(text) {
     return KANJI_RE.test(text);
@@ -47,7 +49,10 @@
 
       if (group.type === "kana") {
         var kana = katakanaToHiragana(group.text);
-        if (readingHiragana.slice(readingIndex, readingIndex + kana.length) !== kana) {
+        if (
+          readingHiragana.slice(readingIndex, readingIndex + kana.length) !==
+          kana
+        ) {
           return null;
         }
         result.push({ type: "text", text: group.text });
@@ -56,7 +61,11 @@
       }
 
       var nextKana = null;
-      for (var nextIndex = index + 1; nextIndex < groups.length; nextIndex += 1) {
+      for (
+        var nextIndex = index + 1;
+        nextIndex < groups.length;
+        nextIndex += 1
+      ) {
         if (groups[nextIndex].type === "kana") {
           nextKana = katakanaToHiragana(groups[nextIndex].text);
           break;
@@ -86,13 +95,20 @@
   function createRubyPlan(surface, rawReading) {
     var readingHiragana = katakanaToHiragana(rawReading);
 
-    if (!surface || !textHasKanji(surface) || !readingHiragana || readingHiragana === "*") {
+    if (
+      !surface ||
+      !textHasKanji(surface) ||
+      !readingHiragana ||
+      readingHiragana === "*"
+    ) {
       return [{ type: "text", text: surface || "" }];
     }
 
     var hasKana = Array.from(surface).some(isKanaChar);
     var aligned = hasKana ? alignReading(surface, readingHiragana) : null;
-    var plan = aligned || [{ type: "ruby", text: surface, reading: readingHiragana }];
+    var plan = aligned || [
+      { type: "ruby", text: surface, reading: readingHiragana },
+    ];
 
     return plan.map(function (part) {
       if (part.type !== "ruby") {
@@ -101,7 +117,7 @@
       return {
         type: "ruby",
         text: part.text,
-        reading: katakanaToHiragana(part.reading)
+        reading: katakanaToHiragana(part.reading),
       };
     });
   }
@@ -131,23 +147,20 @@
       fragment.appendChild(documentRef.createTextNode(text));
     }
   }
-
   function appendRuby(documentRef, fragment, surface, reading) {
-    var ruby = documentRef.createElement("ruby");
-    var rb = documentRef.createElement("rb");
-    var rt = documentRef.createElement("rt");
+    var span = documentRef.createElement("span");
+    span.className = "libre-furigana-highlight";
+    span.textContent = surface;
+    span.style.textDecoration = "underline";
+    span.style.textDecorationStyle = "dotted";
+    span.style.textUnderlineOffset = "0.2em";
+    span.title = reading; // опционально
 
-    ruby.className = "libre-furigana";
-    ruby.setAttribute("data-libre-furigana-surface", surface);
-    rb.textContent = surface;
-    rt.className = "libre-furigana-reading";
-    rt.textContent = reading;
+    // ВАЖНО: добавляем атрибут, чтобы этот элемент пропускался при повторной обработке
+    span.setAttribute("data-libre-furigana-ignore", "true");
 
-    ruby.appendChild(rb);
-    ruby.appendChild(rt);
-    fragment.appendChild(ruby);
+    fragment.appendChild(span);
   }
-
   function appendPlan(documentRef, fragment, plan) {
     var changed = false;
     plan.forEach(function (part) {
@@ -163,9 +176,15 @@
 
   function findTokenStart(text, token, cursor) {
     var surface = token.surface_form || "";
-    var preferred = typeof token.word_position === "number" ? token.word_position - 1 : cursor;
+    var preferred =
+      typeof token.word_position === "number"
+        ? token.word_position - 1
+        : cursor;
 
-    if (preferred >= cursor && text.slice(preferred, preferred + surface.length) === surface) {
+    if (
+      preferred >= cursor &&
+      text.slice(preferred, preferred + surface.length) === surface
+    ) {
       return preferred;
     }
 
@@ -185,14 +204,20 @@
       appendText(documentRef, fragment, text.slice(cursor, start));
 
       if (tokenNeedsReading(token)) {
-        var originalSurface = text.slice(start, start + surface.length) || surface;
-        changed = appendPlan(
+        var originalSurface =
+          text.slice(start, start + surface.length) || surface;
+        changed =
+          appendPlan(
+            documentRef,
+            fragment,
+            createRubyPlan(originalSurface, getTokenReading(token), options),
+          ) || changed;
+      } else {
+        appendText(
           documentRef,
           fragment,
-          createRubyPlan(originalSurface, getTokenReading(token), options)
-        ) || changed;
-      } else {
-        appendText(documentRef, fragment, text.slice(start, start + surface.length));
+          text.slice(start, start + surface.length),
+        );
       }
 
       cursor = start + surface.length;
@@ -209,6 +234,6 @@
     katakanaToHiragana: katakanaToHiragana,
     textHasJapanese: textHasJapanese,
     textHasKanji: textHasKanji,
-    tokenNeedsReading: tokenNeedsReading
+    tokenNeedsReading: tokenNeedsReading,
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);

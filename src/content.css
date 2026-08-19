@@ -7,3 +7,8 @@ ruby.libre-furigana rt.libre-furigana-reading {
   line-height: 1;
   user-select: none;
 }
+span.libre-furigana-underline {
+    text-decoration: underline;
+    /* или text-decoration: underline dotted; */
+    text-underline-offset: 0.2em; /* для красоты */
+}

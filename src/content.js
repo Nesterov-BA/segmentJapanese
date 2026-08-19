@@ -15,10 +15,11 @@
   var helpers = root.LibreFurigana || window.LibreFurigana;
   var analyzer = root.kuromoji || window.kuromoji;
   var DEFAULT_SETTINGS = {
-    enabled: true
+    enabled: true,
   };
   var SKIP_SELECTOR = [
     "ruby",
+    "span",
     "rt",
     "rp",
     "script",
@@ -38,7 +39,7 @@
     "iframe",
     "[contenteditable='']",
     "[contenteditable='true']",
-    "[data-libre-furigana-ignore]"
+    "[data-libre-furigana-ignore]",
   ].join(",");
 
   var settings = Object.assign({}, DEFAULT_SETTINGS);
@@ -57,7 +58,7 @@
     lastRun: "",
     textNodesChanged: 0,
     rubiesAdded: 0,
-    url: window.location.href
+    url: window.location.href,
   };
 
   function rewriteDictionaryUrl(url) {
@@ -119,7 +120,7 @@
 
   function getStatus() {
     return Object.assign({}, state, {
-      rubyElements: document.querySelectorAll("ruby.libre-furigana").length
+      rubyElements: document.querySelectorAll("ruby.libre-furigana").length,
     });
   }
 
@@ -150,16 +151,18 @@
             return;
           }
 
-          analyzer.builder({ dicPath: DICTIONARY_PATH_MARKER }).build(function (error, builtTokenizer) {
-            if (error) {
-              reject(error);
-              return;
-            }
-            tokenizer = builtTokenizer;
-            state.tokenizer = "ready";
-            clearError();
-            resolve(builtTokenizer);
-          });
+          analyzer
+            .builder({ dicPath: DICTIONARY_PATH_MARKER })
+            .build(function (error, builtTokenizer) {
+              if (error) {
+                reject(error);
+                return;
+              }
+              tokenizer = builtTokenizer;
+              state.tokenizer = "ready";
+              clearError();
+              resolve(builtTokenizer);
+            });
         });
       });
     }
@@ -208,8 +211,10 @@
 
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: function (node) {
-        return shouldSkipTextNode(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-      }
+        return shouldSkipTextNode(node)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT;
+      },
     });
 
     var node = walker.nextNode();
@@ -232,10 +237,17 @@
       return;
     }
 
-    var fragment = helpers.createAnnotatedFragment(document, text, tokens, settings);
+    var fragment = helpers.createAnnotatedFragment(
+      document,
+      text,
+      tokens,
+      settings,
+    );
     if (fragment) {
       state.textNodesChanged += 1;
-      state.rubiesAdded += fragment.querySelectorAll("ruby.libre-furigana").length;
+      state.rubiesAdded += fragment.querySelectorAll(
+        "ruby.libre-furigana",
+      ).length;
       node.replaceWith(fragment);
     }
   }
@@ -250,7 +262,11 @@
     }
 
     var candidate = root.nodeType === Node.TEXT_NODE ? root.parentNode : root;
-    if (!candidate || candidate.nodeType !== Node.ELEMENT_NODE || shouldSkipElement(candidate)) {
+    if (
+      !candidate ||
+      candidate.nodeType !== Node.ELEMENT_NODE ||
+      shouldSkipElement(candidate)
+    ) {
       return;
     }
 
@@ -298,7 +314,11 @@
     var surface = ruby.getAttribute("data-libre-furigana-surface");
     if (!surface) {
       var rb = ruby.querySelector("rb");
-      surface = rb ? rb.textContent : ruby.firstChild ? ruby.firstChild.textContent : ruby.textContent;
+      surface = rb
+        ? rb.textContent
+        : ruby.firstChild
+          ? ruby.firstChild.textContent
+          : ruby.textContent;
     }
     ruby.replaceWith(document.createTextNode(surface || ""));
   }
@@ -309,11 +329,16 @@
     }
 
     var rubies = [];
-    if (root.nodeType === Node.ELEMENT_NODE && root.matches("ruby.libre-furigana")) {
+    if (
+      root.nodeType === Node.ELEMENT_NODE &&
+      root.matches("ruby.libre-furigana")
+    ) {
       rubies.push(root);
     }
     if (root.querySelectorAll) {
-      rubies = rubies.concat(Array.from(root.querySelectorAll("ruby.libre-furigana")));
+      rubies = rubies.concat(
+        Array.from(root.querySelectorAll("ruby.libre-furigana")),
+      );
     }
 
     rubies.forEach(unwrapRuby);
@@ -348,7 +373,7 @@
     observer.observe(document.body, {
       childList: true,
       characterData: true,
-      subtree: true
+      subtree: true,
     });
   }
 
@@ -421,17 +446,19 @@
       return;
     }
 
-    getSettings().then(function (loadedSettings) {
-      settings = loadedSettings;
-      state.enabled = settings.enabled;
-      watchDocument();
-      watchSettings();
-      if (settings.enabled) {
-        scheduleRoot(document.body);
-      }
-    }).catch(function (error) {
-      setError("could not read settings", error);
-    });
+    getSettings()
+      .then(function (loadedSettings) {
+        settings = loadedSettings;
+        state.enabled = settings.enabled;
+        watchDocument();
+        watchSettings();
+        if (settings.enabled) {
+          scheduleRoot(document.body);
+        }
+      })
+      .catch(function (error) {
+        setError("could not read settings", error);
+      });
   }
 
   if (document.readyState === "loading") {
