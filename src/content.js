@@ -11,6 +11,9 @@
   root.__libreFuriganaLoaded = true;
   root.__libreFuriganaVersion = VERSION;
 
+  const STORAGE_KEY = "userWords";
+  const ANKI_KEY = "ankiData";
+  var userWords = [];
   var api = typeof browser !== "undefined" ? browser : null;
   var helpers = root.LibreFurigana || window.LibreFurigana;
   var analyzer = root.kuromoji || window.kuromoji;
@@ -19,7 +22,7 @@
   };
   var SKIP_SELECTOR = [
     "ruby",
-    "span",
+    // "span",
     "rt",
     "rp",
     "script",
@@ -242,6 +245,7 @@
       text,
       tokens,
       settings,
+      userWords,
     );
     if (fragment) {
       state.textNodesChanged += 1;
@@ -450,10 +454,28 @@
       .then(function (loadedSettings) {
         settings = loadedSettings;
         state.enabled = settings.enabled;
-        watchDocument();
-        watchSettings();
-        if (settings.enabled) {
-          scheduleRoot(document.body);
+
+        // Load user words from storage
+        if (api && api.storage) {
+          return api.storage.local
+            .get({ [STORAGE_KEY]: [] })
+            .then(function (result) {
+              userWords = result[STORAGE_KEY] || [];
+              // Now set up observers and start processing
+              watchDocument();
+              watchSettings();
+              if (settings.enabled) {
+                scheduleRoot(document.body);
+              }
+            });
+        } else {
+          // Fallback if storage is not available
+          watchDocument();
+          watchSettings();
+          if (settings.enabled) {
+            scheduleRoot(document.body);
+          }
+          return Promise.resolve();
         }
       })
       .catch(function (error) {

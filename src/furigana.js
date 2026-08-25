@@ -15,100 +15,17 @@
     return JAPANESE_RE.test(text);
   }
 
-  function isKanaChar(char) {
-    return KANA_CHAR_RE.test(char);
-  }
-
   function katakanaToHiragana(text) {
     return String(text || "").replace(/[\u30a1-\u30f6]/g, function (char) {
       return String.fromCharCode(char.charCodeAt(0) - 0x60);
     });
   }
 
-  function groupSurface(surface) {
-    var groups = [];
-    Array.from(surface).forEach(function (char) {
-      var type = isKanaChar(char) ? "kana" : "ruby";
-      var last = groups[groups.length - 1];
-      if (last && last.type === type) {
-        last.text += char;
-      } else {
-        groups.push({ type: type, text: char });
-      }
-    });
-    return groups;
-  }
-
-  function alignReading(surface, readingHiragana) {
-    var groups = groupSurface(surface);
-    var readingIndex = 0;
-    var result = [];
-
-    for (var index = 0; index < groups.length; index += 1) {
-      var group = groups[index];
-
-      if (group.type === "kana") {
-        var kana = katakanaToHiragana(group.text);
-        if (
-          readingHiragana.slice(readingIndex, readingIndex + kana.length) !==
-          kana
-        ) {
-          return null;
-        }
-        result.push({ type: "text", text: group.text });
-        readingIndex += kana.length;
-        continue;
-      }
-
-      var nextKana = null;
-      for (
-        var nextIndex = index + 1;
-        nextIndex < groups.length;
-        nextIndex += 1
-      ) {
-        if (groups[nextIndex].type === "kana") {
-          nextKana = katakanaToHiragana(groups[nextIndex].text);
-          break;
-        }
-      }
-
-      var nextReadingIndex = readingHiragana.length;
-      if (nextKana) {
-        nextReadingIndex = readingHiragana.indexOf(nextKana, readingIndex);
-        if (nextReadingIndex < readingIndex) {
-          return null;
-        }
-      }
-
-      var rubyReading = readingHiragana.slice(readingIndex, nextReadingIndex);
-      if (!rubyReading) {
-        return null;
-      }
-
-      result.push({ type: "ruby", text: group.text, reading: rubyReading });
-      readingIndex = nextReadingIndex;
-    }
-
-    return readingIndex === readingHiragana.length ? result : null;
-  }
-
-  function createRubyPlan(surface, rawReading) {
-    var readingHiragana = katakanaToHiragana(rawReading);
-
-    if (
-      !surface ||
-      !textHasKanji(surface) ||
-      !readingHiragana ||
-      readingHiragana === "*"
-    ) {
+  function createRubyPlan(surface, baseForm) {
+    if (!surface || baseForm === "*") {
       return [{ type: "text", text: surface || "" }];
     }
-
-    var hasKana = Array.from(surface).some(isKanaChar);
-    var aligned = hasKana ? alignReading(surface, readingHiragana) : null;
-    var plan = aligned || [
-      { type: "ruby", text: surface, reading: readingHiragana },
-    ];
+    var plan = [{ type: "ruby", text: surface, reading: baseForm }];
 
     return plan.map(function (part) {
       if (part.type !== "ruby") {
@@ -117,7 +34,7 @@
       return {
         type: "ruby",
         text: part.text,
-        reading: katakanaToHiragana(part.reading),
+        reading: baseForm,
       };
     });
   }
@@ -132,8 +49,15 @@
     return "";
   }
 
+  function getTokenBase(token) {
+    if (token.basic_form && token.basic_form !== "*") {
+      return token.basic_form;
+    }
+    return "";
+  }
+
   function tokenNeedsReading(token) {
-    if (!token || !textHasKanji(token.surface_form || "")) {
+    if (!token || !textHasJapanese(token.surface_form || "")) {
       return false;
     }
     if (token.pos === "記号") {
@@ -147,12 +71,18 @@
       fragment.appendChild(documentRef.createTextNode(text));
     }
   }
-  function appendRuby(documentRef, fragment, surface, reading) {
+  function appendRuby(documentRef, fragment, surface, reading, words) {
     var span = documentRef.createElement("span");
     span.className = "libre-furigana-highlight";
     span.textContent = surface;
     span.style.textDecoration = "underline";
-    span.style.textDecorationStyle = "dotted";
+    if (tokenIsInWords(reading, words)) {
+      span.style.textDecorationColor = "#00cc22";
+    } else {
+      span.style.textDecorationColor = "#C82222";
+    }
+    span.style.textDecorationThickness = "3px"; // <-- added: makes underline thicker
+    span.style.marginRight = "0.15em";
     span.style.textUnderlineOffset = "0.2em";
     span.title = reading; // опционально
 
@@ -161,11 +91,11 @@
 
     fragment.appendChild(span);
   }
-  function appendPlan(documentRef, fragment, plan) {
+  function appendPlan(documentRef, fragment, plan, words) {
     var changed = false;
     plan.forEach(function (part) {
       if (part.type === "ruby") {
-        appendRuby(documentRef, fragment, part.text, part.reading);
+        appendRuby(documentRef, fragment, part.text, part.reading, words);
         changed = true;
       } else {
         appendText(documentRef, fragment, part.text);
@@ -191,8 +121,12 @@
     var found = text.indexOf(surface, cursor);
     return found >= cursor ? found : cursor;
   }
+  function tokenIsInWords(token, words) {
+    const inDictionary = words.some((w) => w.toLowerCase() === token);
+    return inDictionary;
+  }
 
-  function createAnnotatedFragment(documentRef, text, tokens, options) {
+  function createAnnotatedFragment(documentRef, text, tokens, options, words) {
     var fragment = documentRef.createDocumentFragment();
     var cursor = 0;
     var changed = false;
@@ -200,7 +134,6 @@
     tokens.forEach(function (token) {
       var surface = token.surface_form || "";
       var start = findTokenStart(text, token, cursor);
-
       appendText(documentRef, fragment, text.slice(cursor, start));
 
       if (tokenNeedsReading(token)) {
@@ -210,7 +143,8 @@
           appendPlan(
             documentRef,
             fragment,
-            createRubyPlan(originalSurface, getTokenReading(token), options),
+            createRubyPlan(originalSurface, getTokenBase(token), options),
+            words,
           ) || changed;
       } else {
         appendText(
@@ -231,6 +165,7 @@
     createAnnotatedFragment: createAnnotatedFragment,
     createRubyPlan: createRubyPlan,
     getTokenReading: getTokenReading,
+    getTokenBase: getTokenBase,
     katakanaToHiragana: katakanaToHiragana,
     textHasJapanese: textHasJapanese,
     textHasKanji: textHasKanji,
