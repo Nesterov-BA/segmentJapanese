@@ -1,20 +1,16 @@
 {
   "manifest_version": 2,
-  "name": "Libre Furigana",
-  "version": "0.1.6",
-  "description": "Adds furigana to Japanese web pages using only local permissively licensed software and data.",
+  "name": "Freegaku",
+  "version": "1.0",
+  "description": "Highlights japanese words depending on their presence in your anki deck",
   "icons": {
     "48": "icons/libre-furigana.svg",
     "96": "icons/libre-furigana.svg",
     "128": "icons/libre-furigana.svg"
   },
-  "permissions": [
-    "<all_urls>",
-    "activeTab",
-    "storage"
-  ],
+  "permissions": ["<all_urls>", "activeTab", "storage"],
   "browser_action": {
-    "default_title": "Libre Furigana",
+    "default_title": "Freegaku",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/libre-furigana.svg",
@@ -24,17 +20,13 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "<all_urls>"
-      ],
+      "matches": ["<all_urls>"],
       "js": [
         "vendor/kuromoji/kuromoji.js",
         "src/furigana.js",
         "src/content.js"
       ],
-      "css": [
-        "src/content.css"
-      ],
+      "css": ["src/content.css"],
       "run_at": "document_idle",
       "all_frames": true
     }
@@ -55,8 +47,11 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "libre-furigana@example.local",
-      "strict_min_version": "109.0"
+      "id": "freegaku@example.local",
+      "strict_min_version": "109.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
     }
   }
 }

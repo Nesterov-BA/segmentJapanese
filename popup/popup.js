@@ -13,6 +13,7 @@
     "src/furigana.js",
     "src/content.js",
   ];
+  var deckName = "Mining";
 
   function setStatus(text, keep) {
     status.textContent = text;
@@ -114,7 +115,35 @@
   }
   const STORAGE_KEY = "userWords";
   const ANKI_KEY = "ankiData";
+  const DECK_KEY = "ankiDeck";
+  const FIELD_KEY = "ankiField";
   const ANKI_CONNECT_URL = "http://127.0.0.1:8765";
+  var deckInput = document.getElementById("deckName");
+  var fieldInput = document.getElementById("fieldName");
+
+  // Function to save the Anki settings to storage
+  function saveAnkiSettings() {
+    browser.storage.local.set({
+      [DECK_KEY]: deckInput.value.trim() || "Mining",
+      [FIELD_KEY]: fieldInput.value.trim() || "Word",
+    });
+  }
+
+  // Load Anki settings when popup opens
+  function loadAnkiSettings() {
+    browser.storage.local
+      .get({ [DECK_KEY]: "Mining", [FIELD_KEY]: "Word" })
+      .then(function (result) {
+        deckInput.value = result[DECK_KEY] || "Mining";
+        fieldInput.value = result[FIELD_KEY] || "Word";
+      })
+      .catch(function (error) {
+        console.warn("Could not load Anki settings:", error);
+      });
+  }
+
+  deckInput.addEventListener("input", saveAnkiSettings);
+  fieldInput.addEventListener("input", saveAnkiSettings);
 
   async function loadWords() {
     const result = await browser.storage.local.get(STORAGE_KEY);
@@ -140,14 +169,24 @@
   }
   // --- Загрузка слов из Anki (как раньше) ---
   async function loadWordsFromAnki() {
+    console.log("Loading");
     const statusDiv = document.getElementById("statusMessage");
     statusDiv.className = "status info";
-    statusDiv.textContent = "⏳ Загрузка слов из Anki...";
+    setStatus("loading..", true);
+    statusDiv.textContent = "⏳ Loading words from Anki...";
     statusDiv.style.display = "block";
 
     try {
-      // 1. Проверяем, доступен ли AnkiConnect
-      const versionResponse = await fetch(`${ANKI_CONNECT_URL}`, {
+      // Retrieve deck and field from storage
+      const settings = await browser.storage.local.get({
+        [DECK_KEY]: "Mining",
+        [FIELD_KEY]: "Word",
+      });
+      const deckName = settings[DECK_KEY];
+      const fieldName = settings[FIELD_KEY];
+
+      // 1. Check if AnkiConnect is accessible
+      const versionResponse = await fetch(ANKI_CONNECT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -157,45 +196,43 @@
       });
 
       if (!versionResponse.ok) {
-        throw new Error("AnkiConnect не отвечает. Запущен ли Anki?");
+        throw new Error("AnkiConnect not responding. Is Anki running?");
       }
       const versionData = await versionResponse.json();
       if (versionData.error) {
-        throw new Error(`Ошибка AnkiConnect: ${versionData.error}`);
+        throw new Error(`AnkiConnect error: ${versionData.error}`);
       }
 
-      // 2. Получаем список всех заметок из колоды "Mining"
-      // Используем поисковый запрос Anki: 'deck:"Mining"'
-      const findResponse = await fetch(`${ANKI_CONNECT_URL}`, {
+      // 2. Find notes in the chosen deck
+      const findResponse = await fetch(ANKI_CONNECT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "findNotes",
           version: 6,
           params: {
-            query: 'deck:"Mining"', // Ищем все заметки в колоде "Mining"
+            query: `deck:"${deckName}"`,
           },
         }),
       });
 
       const findData = await findResponse.json();
       if (findData.error) {
-        // Если колода не найдена, AnkiConnect вернет ошибку
         if (findData.error.includes("deck not found")) {
-          throw new Error('Колода "Mining" не найдена в Anki.');
+          throw new Error(`Deck "${deckName}" not found in Anki.`);
         }
-        throw new Error(`Ошибка поиска: ${findData.error}`);
+        throw new Error(`Search error: ${findData.error}`);
       }
 
       const noteIds = findData.result;
       if (!noteIds || noteIds.length === 0) {
         statusDiv.className = "status error";
-        statusDiv.textContent = '⚠️ В колоде "Mining" нет заметок.';
+        statusDiv.textContent = `⚠️ No notes in deck "${deckName}".`;
         return;
       }
 
-      // 3. Получаем детальную информацию о найденных заметках
-      const infoResponse = await fetch(`${ANKI_CONNECT_URL}`, {
+      // 3. Get note details
+      const infoResponse = await fetch(ANKI_CONNECT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -209,19 +246,16 @@
 
       const infoData = await infoResponse.json();
       if (infoData.error) {
-        throw new Error(`Ошибка получения информации: ${infoData.error}`);
+        throw new Error(`Info error: ${infoData.error}`);
       }
 
-      // 4. Извлекаем слова из полей заметок
-      // Предполагаем, что слова находятся в поле 'Word' (или 'Слово' - измените под свой шаблон)
+      // 4. Extract words from the specified field
       const notes = infoData.result;
       const wordsFromAnki = [];
 
       notes.forEach((note) => {
-        // Проверяем наличие поля 'Word' (название может отличаться!)
-        // Если у вас другое поле, измените 'Word' на ваше название
-        if (note.fields && note.fields.Word) {
-          const word = note.fields.Word.value.trim();
+        if (note.fields && note.fields[fieldName]) {
+          const word = note.fields[fieldName].value.trim();
           if (word) {
             wordsFromAnki.push(word);
           }
@@ -230,23 +264,21 @@
 
       if (wordsFromAnki.length === 0) {
         statusDiv.className = "status error";
-        statusDiv.textContent =
-          '⚠️ В заметках не найдено поле "Word" со словами. Проверьте настройки.';
+        statusDiv.textContent = `⚠️ No words found in field "${fieldName}". Check the field name.`;
         return;
       }
 
-      // 5. Сохраняем слова в хранилище расширения
-      // Загружаем текущие слова и объединяем с новыми
+      // 5. Merge with existing user words and save
       const currentRes = await browser.storage.local.get(STORAGE_KEY);
       const currentWords = currentRes[STORAGE_KEY] || [];
-
       await saveWords([...currentWords, ...wordsFromAnki]);
 
       statusDiv.className = "status success";
-      statusDiv.textContent = `✅ Загружено ${wordsFromAnki.length} слов из колоды "Mining".`;
-
-      // ... (код из предыдущей версии для загрузки слов)
-      // В итоге сохраняем слова и обновляем UI
+      statusDiv.textContent = `✅ Loaded ${wordsFromAnki.length} words from deck "${deckName}".`;
+      setStatus(
+        `✅ Loaded ${wordsFromAnki.length} words from deck "${deckName}".`,
+        true,
+      );
     } catch (error) {
       statusDiv.className = "status error";
       statusDiv.textContent = `❌ ${error.message}`;
@@ -256,6 +288,7 @@
   browser.storage.local.get(DEFAULT_SETTINGS).then(function (settings) {
     enabled.checked = settings.enabled !== false;
     showCurrentStatus();
+    loadAnkiSettings(); // <-- load Anki settings
   });
 
   function notifyTabsToUpdate() {
@@ -268,6 +301,6 @@
     });
   }
   enabled.addEventListener("change", saveSettings);
-  refresh.addEventListener("click", applyToCurrentTab);
+  // refresh.addEventListener("click", applyToCurrentTab);
   loadButton.addEventListener("click", loadWordsFromAnki);
 })();

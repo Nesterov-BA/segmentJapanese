@@ -1,6 +1,6 @@
-# Libre Furigana
+# Freegaku
 
-Libre Furigana is a Firefox add-on that adds furigana to Japanese text on web pages.
+Freegaku is a Firefox add-on that underlines Japanese text on webpages depending on whether a word is present in your anki deck or not.
 
 It runs fully in the browser. It does not call a server or use an external API.
 
@@ -16,14 +16,7 @@ It runs fully in the browser. It does not call a server or use an external API.
 2. Click `Load Temporary Add-on`.
 3. Select `manifest.json` from this directory.
 
-## Package
-
-Run:
-
-```sh
-zip -r libre-furigana.xpi manifest.json src popup vendor LICENSE THIRD_PARTY_LICENSES.md README.md
-```
-
 ## Limitations
 
 The add-on uses dictionary readings from MeCab-IPADIC through `kuromoji.js`. Unknown words or names without a dictionary reading are left unchanged.
+The add-on requires anki with ankiconnect addon to be running for loading the words database.

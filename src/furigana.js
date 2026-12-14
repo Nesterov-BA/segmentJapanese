@@ -75,6 +75,7 @@
     var span = documentRef.createElement("span");
     span.className = "libre-furigana-highlight";
     span.textContent = surface;
+    span.style.display = "inline-block";
     span.style.textDecoration = "underline";
     if (tokenIsInWords(reading, words)) {
       span.style.textDecorationColor = "#00cc22";
@@ -82,8 +83,8 @@
       span.style.textDecorationColor = "#C82222";
     }
     span.style.textDecorationThickness = "3px"; // <-- added: makes underline thicker
-    span.style.marginRight = "0.15em";
-    span.style.textUnderlineOffset = "0.2em";
+    span.style.marginInlineEnd = "0.15em";
+    span.style.textUnderlineOffset = "auto";
     span.title = reading; // опционально
 
     // ВАЖНО: добавляем атрибут, чтобы этот элемент пропускался при повторной обработке

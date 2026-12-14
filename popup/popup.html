@@ -4,19 +4,25 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="popup.css" />
-    <title>Libre Furigana</title>
+    <title>Freegaku</title>
   </head>
   <body>
     <main>
-      <h1>Libre Furigana</h1>
+      <h1>Freegaku</h1>
 
       <label class="row">
         <span>Enabled</span>
         <input id="enabled" type="checkbox" />
       </label>
-
+      <div>
+        <label for="deckName">Anki Deck Name:</label>
+        <input type="text" id="deckName" value="Mining" />
+      </div>
+      <div>
+        <label for="fieldName">Word Field Name:</label>
+        <input type="text" id="fieldName" value="Word" />
+      </div>
       <button id="load" type="button">Load anki database</button>
-      <button id="refresh" type="button">Apply to page</button>
       <p id="status" role="status"></p>
       <p id="statusMessage" role="statusMessage"></p>
     </main>
