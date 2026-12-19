@@ -8,24 +8,55 @@
   </head>
   <body>
     <main>
-      <h1>Freegaku</h1>
+      <header class="masthead">
+        <img src="../icons/libre-furigana.svg" alt="" width="34" height="34" />
+        <div class="identity">
+          <h1>Freegaku</h1>
+          <p id="status" role="status"></p>
+        </div>
+        <label class="switch">
+          <span>Enabled</span>
+          <input id="enabled" type="checkbox" role="switch" />
+        </label>
+      </header>
 
-      <label class="row">
-        <span>Enabled</span>
-        <input id="enabled" type="checkbox" />
-      </label>
-      <div>
-        <label for="deckName">Anki Deck Name:</label>
-        <input type="text" id="deckName" value="Mining" />
-      </div>
-      <div>
-        <label for="fieldName">Word Field Name:</label>
-        <input type="text" id="fieldName" value="Word" />
-      </div>
-      <button id="load" type="button">Load anki database</button>
-      <p id="status" role="status"></p>
-      <p id="statusMessage" role="statusMessage"></p>
+      <section class="panel" aria-labelledby="ankiTitle">
+        <h2 id="ankiTitle">Anki vocabulary</h2>
+        <div class="fields">
+          <label for="deckName">Deck<input type="text" id="deckName" value="Mining" /></label>
+          <label for="fieldName">Word field<input type="text" id="fieldName" value="Word" /></label>
+        </div>
+        <button id="load" class="primary" type="button">Import vocabulary</button>
+        <p id="statusMessage" role="status"></p>
+        <div id="emptyImportActions" class="actions" hidden>
+          <button id="clearVocabulary" class="danger" type="button">Clear vocabulary</button>
+          <button id="cancelImport" type="button">Cancel</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="appearanceTitle">
+        <div class="section-heading">
+          <h2 id="appearanceTitle">Underlines</h2>
+          <button id="resetAppearance" class="quiet" type="button" disabled>Reset</button>
+        </div>
+        <fieldset id="appearanceControls" disabled aria-label="Underline appearance">
+          <div class="palette">
+            <label class="sample"><input id="color-new" type="color" /><span><b>New</b><span id="sample-new" class="ink" lang="ja">新聞</span></span></label>
+            <label class="sample"><input id="color-learning" type="color" /><span><b>Learning</b><span id="sample-learning" class="ink" lang="ja">勉強</span></span></label>
+            <label class="sample"><input id="color-known" type="color" /><span><b>Known</b><span id="sample-known" class="ink" lang="ja">日本語</span></span></label>
+            <label class="sample"><input id="color-unknown" type="color" /><span><b>Outside deck</b><span id="sample-unknown" class="ink" lang="ja">未知</span></span></label>
+          </div>
+          <div class="thickness">
+            <label for="thickness">Line thickness</label>
+            <output id="thicknessValue" for="thickness">3 px</output>
+            <input id="thickness" type="range" min="1" max="8" step="1" value="3" />
+          </div>
+        </fieldset>
+        <p id="appearanceStatus" role="status"></p>
+      </section>
     </main>
+    <script src="../vendor/kuromoji/kuromoji.js"></script>
+    <script src="../src/furigana.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

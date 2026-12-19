@@ -12,8 +12,9 @@
   root.__libreFuriganaVersion = VERSION;
 
   const STORAGE_KEY = "userWords";
-  const ANKI_KEY = "ankiData";
-  var userWords = [];
+  const ANNOTATION_SELECTOR = "span.libre-furigana-highlight[data-libre-furigana-ignore]";
+  var vocabulary = null;
+  var appearance;
   var api = typeof browser !== "undefined" ? browser : null;
   var helpers = root.LibreFurigana || window.LibreFurigana;
   var analyzer = root.kuromoji || window.kuromoji;
@@ -52,6 +53,7 @@
   var pendingRoots = new Set();
   var scheduled = false;
   var processing = false;
+  var scanGeneration = 0;
   var state = {
     version: VERSION,
     loaded: true,
@@ -60,7 +62,6 @@
     lastError: "",
     lastRun: "",
     textNodesChanged: 0,
-    rubiesAdded: 0,
     url: window.location.href,
   };
 
@@ -123,16 +124,7 @@
 
   function getStatus() {
     return Object.assign({}, state, {
-      rubyElements: document.querySelectorAll("ruby.libre-furigana").length,
-    });
-  }
-
-  function getSettings() {
-    if (!api) {
-      return Promise.resolve(Object.assign({}, DEFAULT_SETTINGS));
-    }
-    return api.storage.local.get(DEFAULT_SETTINGS).then(function (stored) {
-      return Object.assign({}, DEFAULT_SETTINGS, stored);
+      annotationCount: document.querySelectorAll(ANNOTATION_SELECTOR).length,
     });
   }
 
@@ -192,7 +184,7 @@
 
   function shouldSkipTextNode(node) {
     var text = node.nodeValue || "";
-    if (!helpers.textHasKanji(text)) {
+    if (!helpers.textHasJapanese(text)) {
       return true;
     }
     return shouldSkipElement(parentElementFor(node));
@@ -244,14 +236,11 @@
       document,
       text,
       tokens,
-      settings,
-      userWords,
+      vocabulary,
+      appearance,
     );
     if (fragment) {
       state.textNodesChanged += 1;
-      state.rubiesAdded += fragment.querySelectorAll(
-        "ruby.libre-furigana",
-      ).length;
       node.replaceWith(fragment);
     }
   }
@@ -261,7 +250,7 @@
   }
 
   function scheduleRoot(root) {
-    if (!root || !settings.enabled) {
+    if (!root || !settings.enabled || !vocabulary) {
       return;
     }
 
@@ -283,16 +272,20 @@
 
   function processPendingRoots() {
     scheduled = false;
-    if (processing || !settings.enabled || pendingRoots.size === 0) {
+    if (processing || !settings.enabled || !vocabulary || pendingRoots.size === 0) {
       return;
     }
 
     processing = true;
+    var generation = scanGeneration;
     var roots = Array.from(pendingRoots);
     pendingRoots.clear();
 
     ensureTokenizer()
       .then(function () {
+        if (!settings.enabled || generation !== scanGeneration) {
+          return;
+        }
         roots.forEach(function (root) {
           if (root.isConnected) {
             processRoot(root);
@@ -303,28 +296,15 @@
       .catch(function (error) {
         tokenizerPromise = null;
         state.tokenizer = "error";
-        pendingRoots.clear();
         setError("could not load the tokenizer", error);
       })
       .finally(function () {
         processing = false;
-        if (!state.lastError && pendingRoots.size > 0) {
-          scheduleRoot(document.body);
+        if (!scheduled && pendingRoots.size > 0 && settings.enabled) {
+          scheduled = true;
+          window.setTimeout(processPendingRoots, 75);
         }
       });
-  }
-
-  function unwrapRuby(ruby) {
-    var surface = ruby.getAttribute("data-libre-furigana-surface");
-    if (!surface) {
-      var rb = ruby.querySelector("rb");
-      surface = rb
-        ? rb.textContent
-        : ruby.firstChild
-          ? ruby.firstChild.textContent
-          : ruby.textContent;
-    }
-    ruby.replaceWith(document.createTextNode(surface || ""));
   }
 
   function removeAnnotations(root) {
@@ -332,23 +312,14 @@
       return;
     }
 
-    var rubies = [];
-    if (
-      root.nodeType === Node.ELEMENT_NODE &&
-      root.matches("ruby.libre-furigana")
-    ) {
-      rubies.push(root);
-    }
-    if (root.querySelectorAll) {
-      rubies = rubies.concat(
-        Array.from(root.querySelectorAll("ruby.libre-furigana")),
-      );
-    }
-
-    rubies.forEach(unwrapRuby);
-    if (root.normalize) {
-      root.normalize();
-    }
+    var parents = new Set();
+    root.querySelectorAll(ANNOTATION_SELECTOR).forEach(function (span) {
+      parents.add(span.parentNode);
+      span.replaceWith(document.createTextNode(span.textContent));
+    });
+    parents.forEach(function (parent) {
+      parent.normalize();
+    });
   }
 
   function handleMutations(mutations) {
@@ -382,6 +353,7 @@
   }
 
   function reprocessPage() {
+    scanGeneration += 1;
     pendingRoots.clear();
     removeAnnotations(document.body);
     scheduleRoot(document.body);
@@ -422,16 +394,50 @@
         state.enabled = settings.enabled;
       }
 
-      if (!settings.enabled) {
-        pendingRoots.clear();
-        removeAnnotations(document.body);
-        return;
+      if (changes[STORAGE_KEY]) {
+        vocabulary = readVocabulary(changes[STORAGE_KEY].newValue);
       }
 
-      if (!wasEnabled) {
+      if (changes[helpers.UNDERLINE_KEY]) {
+        appearance = helpers.readAppearance(changes[helpers.UNDERLINE_KEY].newValue);
+        document.querySelectorAll(ANNOTATION_SELECTOR).forEach(function (span) {
+          helpers.styleUnderline(span, span.dataset.libreFuriganaCategory, appearance);
+        });
+      }
+
+      if (wasEnabled !== settings.enabled || changes[STORAGE_KEY]) {
         reprocessPage();
       }
     });
+  }
+
+  function readVocabulary(value) {
+    if (!value || !Array.isArray(value.entries)) {
+      return null;
+    }
+    const words = new Map();
+    const readings = new Map();
+    for (const entry of value.entries) {
+      if (!Array.isArray(entry) || typeof entry[0] !== "string" ||
+          (entry[1] !== null && !Number.isFinite(entry[1]))) {
+        continue;
+      }
+      const [word, interval, readingKeys] = entry;
+      words.set(word, interval);
+      if (Array.isArray(readingKeys)) {
+        for (const reading of readingKeys) {
+          if (typeof reading !== "string" || !reading) {
+            continue;
+          }
+          if (!readings.has(reading)) {
+            readings.set(reading, word);
+          } else if (readings.get(reading) !== word) {
+            readings.set(reading, null);
+          }
+        }
+      }
+    }
+    return { words, readings };
   }
 
   function start() {
@@ -450,33 +456,24 @@
       return;
     }
 
-    getSettings()
-      .then(function (loadedSettings) {
-        settings = loadedSettings;
-        state.enabled = settings.enabled;
+    var defaults = {
+      enabled: DEFAULT_SETTINGS.enabled,
+      [STORAGE_KEY]: null,
+      [helpers.UNDERLINE_KEY]: null,
+    };
+    var stored = api && api.storage
+      ? api.storage.local.get(defaults)
+      : Promise.resolve(defaults);
 
-        // Load user words from storage
-        if (api && api.storage) {
-          return api.storage.local
-            .get({ [STORAGE_KEY]: [] })
-            .then(function (result) {
-              userWords = result[STORAGE_KEY] || [];
-              // Now set up observers and start processing
-              watchDocument();
-              watchSettings();
-              if (settings.enabled) {
-                scheduleRoot(document.body);
-              }
-            });
-        } else {
-          // Fallback if storage is not available
-          watchDocument();
-          watchSettings();
-          if (settings.enabled) {
-            scheduleRoot(document.body);
-          }
-          return Promise.resolve();
-        }
+    stored
+      .then(function (loadedSettings) {
+        settings.enabled = loadedSettings.enabled !== false;
+        state.enabled = settings.enabled;
+        vocabulary = readVocabulary(loadedSettings[STORAGE_KEY]);
+        appearance = helpers.readAppearance(loadedSettings[helpers.UNDERLINE_KEY]);
+        watchDocument();
+        watchSettings();
+        scheduleRoot(document.body);
       })
       .catch(function (error) {
         setError("could not read settings", error);

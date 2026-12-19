@@ -1,8 +1,10 @@
 # Freegaku
 
-Freegaku is a Firefox add-on that underlines Japanese text on webpages depending on whether a word is present in your anki deck or not.
+Freegaku is a Firefox add-on that underlines Japanese words after you import vocabulary from Anki. Words outside the imported deck are gray. Words with only new Anki cards are red. Once a card has been started, the highest interval of the started cards determines the color: amber up to 30 days, green above 30 days. Reimport to update card states.
 
-It runs fully in the browser. It does not call a server or use an external API.
+Page analysis runs in Firefox. Import uses AnkiConnect on localhost. An empty deck offers to clear the vocabulary or cancel the import.
+
+Use **Underlines** in the toolbar popup to customize the four colors and the line thickness. The previews show changes as you edit, and saved settings update already-open pages.
 
 ## Licenses
 

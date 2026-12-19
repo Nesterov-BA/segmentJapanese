@@ -1,306 +1,288 @@
 (function () {
   "use strict";
 
-  var DEFAULT_SETTINGS = {
-    enabled: true,
-  };
+  const STORAGE_KEY = "userWords";
+  const DECK_KEY = "ankiDeck";
+  const FIELD_KEY = "ankiField";
+  const NEW_CARD_TYPE = 0;
+  const ANKI_CONNECT_URL = "http://127.0.0.1:8765";
+  const defaults = { enabled: true, [DECK_KEY]: "Mining", [FIELD_KEY]: "Word" };
+
   var enabled = document.getElementById("enabled");
-  var refresh = document.getElementById("refresh");
   var loadButton = document.getElementById("load");
   var status = document.getElementById("status");
-  var FILES = [
-    "vendor/kuromoji/kuromoji.js",
-    "src/furigana.js",
-    "src/content.js",
-  ];
-  var deckName = "Mining";
+  var importStatus = document.getElementById("statusMessage");
+  var deckInput = document.getElementById("deckName");
+  var fieldInput = document.getElementById("fieldName");
+  var emptyActions = document.getElementById("emptyImportActions");
+  var clearButton = document.getElementById("clearVocabulary");
+  var cancelButton = document.getElementById("cancelImport");
+  var tokenizerPromise;
 
-  function setStatus(text, keep) {
-    status.textContent = text;
-    if (!keep) {
-      window.setTimeout(function () {
-        if (status.textContent === text) {
-          status.textContent = "";
-        }
-      }, 1500);
-    }
-  }
+  const appearanceKey = LibreFurigana.UNDERLINE_KEY;
+  const appearanceControls = document.getElementById("appearanceControls");
+  const resetAppearance = document.getElementById("resetAppearance");
+  const appearanceStatus = document.getElementById("appearanceStatus");
+  const thicknessInput = document.getElementById("thickness");
+  const thicknessValue = document.getElementById("thicknessValue");
+  const swatches = Object.keys(LibreFurigana.readAppearance().colors).map((category) => ({
+    category,
+    input: document.getElementById("color-" + category),
+    sample: document.getElementById("sample-" + category),
+  }));
+  var appearanceWrite = Promise.resolve();
 
-  function saveSettings() {
-    browser.storage.local.set({
-      enabled: enabled.checked,
+  function previewAppearance() {
+    const colors = Object.fromEntries(swatches.map(({ category, input }) => [category, input.value]));
+    const appearance = LibreFurigana.readAppearance({
+      colors,
+      thickness: Number(thicknessInput.value),
     });
+    thicknessValue.textContent = appearance.thickness + " px";
+    swatches.forEach(({ category, sample }) => {
+      LibreFurigana.styleUnderline(sample, category, appearance);
+    });
+    return appearance;
   }
 
-  function getCurrentTab() {
-    return browser.tabs
-      .query({ active: true, currentWindow: true })
-      .then(function (tabs) {
-        if (!tabs[0]) {
-          throw new Error("no active tab");
-        }
-        return tabs[0];
+  function showAppearance(appearance) {
+    swatches.forEach(({ category, input }) => {
+      input.value = appearance.colors[category].toLowerCase();
+    });
+    thicknessInput.value = String(appearance.thickness);
+    previewAppearance();
+  }
+
+  function saveAppearance() {
+    const appearance = previewAppearance();
+    appearanceWrite = appearanceWrite.then(async function () {
+      await saveSettings({ [appearanceKey]: appearance });
+      appearanceStatus.textContent = "";
+    }).catch(function (error) {
+      appearanceStatus.textContent = "Could not save underline settings: " + error.message;
+    });
+    return appearanceWrite;
+  }
+
+  swatches.map(({ input }) => input).concat(thicknessInput).forEach(function (input) {
+    input.addEventListener("input", previewAppearance);
+    input.addEventListener("change", saveAppearance);
+  });
+  resetAppearance.addEventListener("click", function () {
+    showAppearance(LibreFurigana.readAppearance());
+    return saveAppearance();
+  });
+
+  function getTokenizer() {
+    if (!tokenizerPromise) {
+      tokenizerPromise = new Promise((resolve, reject) => {
+        kuromoji.builder({ dicPath: "../vendor/kuromoji/dict" }).build((error, tokenizer) => {
+          if (error) {
+            reject(error);
+          } else {
+            resolve(tokenizer);
+          }
+        });
+      }).catch((error) => {
+        tokenizerPromise = null;
+        throw error;
       });
+    }
+    return tokenizerPromise;
+  }
+
+  function fieldText(value) {
+    const template = document.createElement("template");
+    template.innerHTML = value;
+    return template.content.textContent;
+  }
+
+  function showImportStatus(message, kind) {
+    importStatus.textContent = message;
+    importStatus.className = "status " + kind;
+  }
+
+  function reportSettingsError(error) {
+    status.textContent = "Could not access settings: " + error.message;
+  }
+
+  function saveSettings(values) {
+    return browser.storage.local.set(values);
   }
 
   function describeStatus(details) {
     if (!details) {
       return "Not active on this page";
     }
+    if (!details.enabled) {
+      return "Disabled";
+    }
     if (details.lastError) {
       return "Error: " + details.lastError;
-    }
-    if (details.rubyElements > 0) {
-      return "Active: " + details.rubyElements + " readings";
     }
     if (details.tokenizer === "loading") {
       return "Loading dictionary";
     }
     if (details.tokenizer === "ready") {
-      return "Active: no readings added";
+      return "Active: " + details.annotationCount + " highlighted words";
     }
     return "Loaded";
   }
 
-  function sendToTab(tab, type) {
-    return browser.tabs.sendMessage(tab.id, { type: type });
-  }
-
-  function showCurrentStatus() {
-    return getCurrentTab()
-      .then(function (tab) {
-        return sendToTab(tab, "libre-furigana-status");
-      })
-      .then(function (details) {
-        setStatus(describeStatus(details), true);
-      })
-      .catch(function () {
-        setStatus("Not active on this page", true);
-      });
-  }
-
-  function injectIntoTab(tab) {
-    return browser.tabs
-      .insertCSS(tab.id, { file: "src/content.css" })
-      .catch(function () {
-        return null;
-      })
-      .then(function () {
-        return FILES.reduce(function (chain, file) {
-          return chain.then(function () {
-            return browser.tabs.executeScript(tab.id, { file: file });
-          });
-        }, Promise.resolve());
-      });
-  }
-
-  function applyToCurrentTab() {
-    setStatus("Applying", true);
-    getCurrentTab()
-      .then(function (tab) {
-        return injectIntoTab(tab).then(function () {
-          return sendToTab(tab, "libre-furigana-refresh");
-        });
-      })
-      .then(function (details) {
-        setStatus(describeStatus(details), true);
-        window.setTimeout(showCurrentStatus, 800);
-      })
-      .catch(function (error) {
-        setStatus(
-          error && error.message ? error.message : "Cannot run on this page",
-          true,
-        );
-      });
-  }
-  const STORAGE_KEY = "userWords";
-  const ANKI_KEY = "ankiData";
-  const DECK_KEY = "ankiDeck";
-  const FIELD_KEY = "ankiField";
-  const ANKI_CONNECT_URL = "http://127.0.0.1:8765";
-  var deckInput = document.getElementById("deckName");
-  var fieldInput = document.getElementById("fieldName");
-
-  // Function to save the Anki settings to storage
-  function saveAnkiSettings() {
-    browser.storage.local.set({
-      [DECK_KEY]: deckInput.value.trim() || "Mining",
-      [FIELD_KEY]: fieldInput.value.trim() || "Word",
-    });
-  }
-
-  // Load Anki settings when popup opens
-  function loadAnkiSettings() {
-    browser.storage.local
-      .get({ [DECK_KEY]: "Mining", [FIELD_KEY]: "Word" })
-      .then(function (result) {
-        deckInput.value = result[DECK_KEY] || "Mining";
-        fieldInput.value = result[FIELD_KEY] || "Word";
-      })
-      .catch(function (error) {
-        console.warn("Could not load Anki settings:", error);
-      });
-  }
-
-  deckInput.addEventListener("input", saveAnkiSettings);
-  fieldInput.addEventListener("input", saveAnkiSettings);
-
-  async function loadWords() {
-    const result = await browser.storage.local.get(STORAGE_KEY);
-    const words = result[STORAGE_KEY] || [];
-
-    document.getElementById("count").textContent = words.length;
-    const container = document.getElementById("wordList");
-    container.innerHTML = words
-      .map((w) => `<span class="word-tag">${w}</span>`)
-      .join("");
-  }
-  loadWords();
-
-  async function saveWords(words) {
-    const clean = [
-      ...new Set(
-        words.map((w) => w.trim().toLowerCase()).filter((w) => w.length > 0),
-      ),
-    ];
-    await browser.storage.local.set({ [STORAGE_KEY]: clean });
-    loadWords();
-    notifyTabsToUpdate();
-  }
-  // --- Загрузка слов из Anki (как раньше) ---
-  async function loadWordsFromAnki() {
-    console.log("Loading");
-    const statusDiv = document.getElementById("statusMessage");
-    statusDiv.className = "status info";
-    setStatus("loading..", true);
-    statusDiv.textContent = "⏳ Loading words from Anki...";
-    statusDiv.style.display = "block";
-
+  async function showCurrentStatus() {
     try {
-      // Retrieve deck and field from storage
-      const settings = await browser.storage.local.get({
-        [DECK_KEY]: "Mining",
-        [FIELD_KEY]: "Word",
+      const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+      const details = tabs[0] && await browser.tabs.sendMessage(tabs[0].id, {
+        type: "libre-furigana-status",
       });
-      const deckName = settings[DECK_KEY];
-      const fieldName = settings[FIELD_KEY];
-
-      // 1. Check if AnkiConnect is accessible
-      const versionResponse = await fetch(ANKI_CONNECT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "version",
-          version: 6,
-        }),
-      });
-
-      if (!versionResponse.ok) {
-        throw new Error("AnkiConnect not responding. Is Anki running?");
-      }
-      const versionData = await versionResponse.json();
-      if (versionData.error) {
-        throw new Error(`AnkiConnect error: ${versionData.error}`);
-      }
-
-      // 2. Find notes in the chosen deck
-      const findResponse = await fetch(ANKI_CONNECT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "findNotes",
-          version: 6,
-          params: {
-            query: `deck:"${deckName}"`,
-          },
-        }),
-      });
-
-      const findData = await findResponse.json();
-      if (findData.error) {
-        if (findData.error.includes("deck not found")) {
-          throw new Error(`Deck "${deckName}" not found in Anki.`);
-        }
-        throw new Error(`Search error: ${findData.error}`);
-      }
-
-      const noteIds = findData.result;
-      if (!noteIds || noteIds.length === 0) {
-        statusDiv.className = "status error";
-        statusDiv.textContent = `⚠️ No notes in deck "${deckName}".`;
-        return;
-      }
-
-      // 3. Get note details
-      const infoResponse = await fetch(ANKI_CONNECT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "notesInfo",
-          version: 6,
-          params: {
-            notes: noteIds,
-          },
-        }),
-      });
-
-      const infoData = await infoResponse.json();
-      if (infoData.error) {
-        throw new Error(`Info error: ${infoData.error}`);
-      }
-
-      // 4. Extract words from the specified field
-      const notes = infoData.result;
-      const wordsFromAnki = [];
-
-      notes.forEach((note) => {
-        if (note.fields && note.fields[fieldName]) {
-          const word = note.fields[fieldName].value.trim();
-          if (word) {
-            wordsFromAnki.push(word);
-          }
-        }
-      });
-
-      if (wordsFromAnki.length === 0) {
-        statusDiv.className = "status error";
-        statusDiv.textContent = `⚠️ No words found in field "${fieldName}". Check the field name.`;
-        return;
-      }
-
-      // 5. Merge with existing user words and save
-      const currentRes = await browser.storage.local.get(STORAGE_KEY);
-      const currentWords = currentRes[STORAGE_KEY] || [];
-      await saveWords([...currentWords, ...wordsFromAnki]);
-
-      statusDiv.className = "status success";
-      statusDiv.textContent = `✅ Loaded ${wordsFromAnki.length} words from deck "${deckName}".`;
-      setStatus(
-        `✅ Loaded ${wordsFromAnki.length} words from deck "${deckName}".`,
-        true,
-      );
+      status.textContent = describeStatus(details);
     } catch (error) {
-      statusDiv.className = "status error";
-      statusDiv.textContent = `❌ ${error.message}`;
+      status.textContent = "Not active on this page";
     }
   }
 
-  browser.storage.local.get(DEFAULT_SETTINGS).then(function (settings) {
-    enabled.checked = settings.enabled !== false;
-    showCurrentStatus();
-    loadAnkiSettings(); // <-- load Anki settings
+  async function requestAnki(action, params) {
+    const response = await fetch(ANKI_CONNECT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, version: 6, params }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      throw new Error("AnkiConnect returned HTTP " + response.status);
+    }
+    const data = await response.json();
+    if (data.error) {
+      throw new Error(String(data.error));
+    }
+    return data.result;
+  }
+
+  async function loadWordsFromAnki() {
+    loadButton.disabled = true;
+    showImportStatus("Loading words from Anki…", "info");
+    const deck = deckInput.value.trim() || defaults[DECK_KEY];
+    const field = fieldInput.value.trim() || defaults[FIELD_KEY];
+
+    try {
+      await requestAnki("version");
+      const escapedDeck = deck.replace(/[\\"]/g, "\\$&");
+      const cardIds = await requestAnki("findCards", { query: `deck:"${escapedDeck}"` });
+      if (!Array.isArray(cardIds) || !cardIds.every(Number.isSafeInteger)) {
+        throw new Error("AnkiConnect returned an invalid card list.");
+      }
+      if (cardIds.length === 0) {
+        showImportStatus(`Deck "${deck}" returned no cards. Clear the saved vocabulary or cancel the import.`, "warning");
+        emptyActions.hidden = false;
+        return;
+      }
+
+      const tokenizer = await getTokenizer();
+      const vocabulary = new Map();
+      const fieldTokens = new Map();
+      const readings = new Map();
+      for (let start = 0; start < cardIds.length; start += 250) {
+        const ids = cardIds.slice(start, start + 250);
+        const cards = await requestAnki("cardsInfo", { cards: ids });
+        if (!Array.isArray(cards) || cards.length !== ids.length ||
+            cards.some((card) => !card || !Number.isFinite(card.interval) ||
+              !Number.isInteger(card.type) || !card.fields)) {
+          throw new Error("AnkiConnect returned invalid card details.");
+        }
+
+        for (const card of cards) {
+          const value = card.fields[field]?.value;
+          if (typeof value !== "string" || !value.trim()) {
+            continue;
+          }
+          if (!fieldTokens.has(value)) {
+            const tokens = tokenizer.tokenize(fieldText(value));
+            fieldTokens.set(value, tokens.filter(LibreFurigana.tokenNeedsReading)
+              .map((token) => ({
+                word: LibreFurigana.getVocabularyKey(token),
+                reading: LibreFurigana.getReadingKey(token),
+              })));
+          }
+          // Negative Anki intervals are learning steps measured in seconds.
+          const interval = Math.max(0, card.interval);
+          for (const { word, reading } of fieldTokens.get(value)) {
+            if (!readings.has(word)) {
+              readings.set(word, new Set());
+            }
+            if (reading) {
+              readings.get(word).add(reading);
+            }
+            if (card.type !== NEW_CARD_TYPE) {
+              vocabulary.set(word, Math.max(vocabulary.get(word) ?? 0, interval));
+            } else if (!vocabulary.has(word)) {
+              vocabulary.set(word, null);
+            }
+          }
+        }
+      }
+
+      if (vocabulary.size === 0) {
+        showImportStatus(`No eligible words found in field "${field}".`, "error");
+        return;
+      }
+
+      const entries = Array.from(vocabulary, ([word, interval]) =>
+        [word, interval, Array.from(readings.get(word))],
+      );
+      await browser.storage.local.set({ [STORAGE_KEY]: { entries } });
+      showImportStatus(`Loaded ${vocabulary.size} words from deck "${deck}".`, "success");
+    } catch (error) {
+      showImportStatus("Could not import from Anki: " + error.message, "error");
+    } finally {
+      loadButton.disabled = !emptyActions.hidden;
+    }
+  }
+
+  enabled.addEventListener("change", async function () {
+    try {
+      await saveSettings({ enabled: enabled.checked });
+      showCurrentStatus();
+    } catch (error) {
+      reportSettingsError(error);
+    }
+  });
+  [deckInput, fieldInput].forEach(function (input) {
+    input.addEventListener("input", function () {
+      saveSettings({
+        [DECK_KEY]: deckInput.value.trim() || defaults[DECK_KEY],
+        [FIELD_KEY]: fieldInput.value.trim() || defaults[FIELD_KEY],
+      }).catch(reportSettingsError);
+    });
+  });
+  loadButton.addEventListener("click", loadWordsFromAnki);
+  cancelButton.addEventListener("click", function () {
+    emptyActions.hidden = true;
+    loadButton.disabled = false;
+    showImportStatus("Import canceled. Saved vocabulary kept.", "info");
+  });
+  clearButton.addEventListener("click", async function () {
+    clearButton.disabled = true;
+    cancelButton.disabled = true;
+    try {
+      await browser.storage.local.remove(STORAGE_KEY);
+      emptyActions.hidden = true;
+      loadButton.disabled = false;
+      showImportStatus("Saved vocabulary cleared.", "success");
+    } catch (error) {
+      showImportStatus("Could not clear vocabulary: " + error.message, "error");
+    } finally {
+      clearButton.disabled = false;
+      cancelButton.disabled = false;
+    }
   });
 
-  function notifyTabsToUpdate() {
-    browser.tabs.query({}).then((tabs) => {
-      tabs.forEach((tab) => {
-        browser.tabs
-          .sendMessage(tab.id, { type: "UPDATE_DICT" })
-          .catch(() => {});
-      });
-    });
-  }
-  enabled.addEventListener("change", saveSettings);
-  // refresh.addEventListener("click", applyToCurrentTab);
-  loadButton.addEventListener("click", loadWordsFromAnki);
+  browser.storage.local.get({ ...defaults, [appearanceKey]: null }).then(function (settings) {
+    enabled.checked = settings.enabled !== false;
+    deckInput.value = settings[DECK_KEY] || defaults[DECK_KEY];
+    fieldInput.value = settings[FIELD_KEY] || defaults[FIELD_KEY];
+    showAppearance(LibreFurigana.readAppearance(settings[appearanceKey]));
+    appearanceControls.disabled = false;
+    resetAppearance.disabled = false;
+    showCurrentStatus();
+  }).catch(reportSettingsError);
 })();

@@ -1,7 +1,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const { pathToFileURL, fileURLToPath } = require("url");
+const { fileURLToPath } = require("url");
 const vm = require("vm");
 
 class FileXMLHttpRequest {
@@ -14,7 +14,7 @@ class FileXMLHttpRequest {
     try {
       const filePath = this.url.startsWith("file:")
         ? fileURLToPath(this.url)
-        : this.url;
+        : path.resolve(__dirname, "../popup", this.url);
       const buffer = fs.readFileSync(filePath);
       this.status = 200;
       this.response = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
@@ -39,7 +39,10 @@ context.globalThis = context;
 vm.createContext(context);
 vm.runInContext(source, context);
 
-const dictUrl = pathToFileURL(path.join(__dirname, "..", "vendor", "kuromoji", "dict") + path.sep).href;
+const helpersSource = fs.readFileSync(path.join(__dirname, "../src/furigana.js"), "utf8");
+vm.runInContext(helpersSource, context);
+
+const dictUrl = "../vendor/kuromoji/dict";
 
 new Promise((resolve, reject) => {
   context.kuromoji.builder({ dicPath: dictUrl }).build((error, tokenizer) => {
@@ -54,6 +57,13 @@ new Promise((resolve, reject) => {
   const readings = tokens.map((token) => [token.surface_form, token.reading]);
   assert(readings.some(([surface, reading]) => surface === "日本語" && reading === "ニホンゴ"));
   assert(readings.some(([surface, reading]) => surface === "食べる" && reading === "タベル"));
+  const readingKey = (word) => {
+    const [token] = tokenizer.tokenize(word);
+    assert.strictEqual(token.surface_form, word);
+    return context.LibreFurigana.getReadingKey(token);
+  };
+  assert.strictEqual(readingKey("すべて"), readingKey("全て"));
+  assert.strictEqual(readingKey("りんご"), readingKey("林檎"));
   console.log("kuromoji dictionary passed");
 }).catch((error) => {
   console.error(error);
