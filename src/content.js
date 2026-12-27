@@ -2,7 +2,7 @@
   "use strict";
 
   var root = typeof globalThis !== "undefined" ? globalThis : window;
-  var VERSION = "0.1.6";
+  var VERSION = "1.0";
   var DICTIONARY_PATH_MARKER = "__libre_furigana_dict__";
 
   if (root.__libreFuriganaLoaded && root.__libreFuriganaVersion === VERSION) {
@@ -123,8 +123,22 @@
   }
 
   function getStatus() {
+    const counts = { new: 0, learning: 0, known: 0, unknown: 0 };
+    let annotationCount = 0;
+    document.querySelectorAll(ANNOTATION_SELECTOR).forEach(function (span) {
+      const category = span.dataset.libreFuriganaCategory;
+      if (Object.hasOwn(counts, category)) {
+        counts[category] += 1;
+        if (appearance?.visible[category]) {
+          annotationCount += 1;
+        }
+      }
+    });
     return Object.assign({}, state, {
-      annotationCount: document.querySelectorAll(ANNOTATION_SELECTOR).length,
+      counts,
+      annotationCount,
+      scanning: processing || scheduled,
+      hasVocabulary: vocabulary !== null,
     });
   }
 
@@ -249,8 +263,12 @@
     collectTextNodes(root).forEach(processTextNode);
   }
 
+  function canHighlight() {
+    return settings.enabled && vocabulary !== null && (appearance.underline || appearance.colorText);
+  }
+
   function scheduleRoot(root) {
-    if (!root || !settings.enabled || !vocabulary) {
+    if (!root || !canHighlight()) {
       return;
     }
 
@@ -272,7 +290,7 @@
 
   function processPendingRoots() {
     scheduled = false;
-    if (processing || !settings.enabled || !vocabulary || pendingRoots.size === 0) {
+    if (processing || !canHighlight() || pendingRoots.size === 0) {
       return;
     }
 
@@ -283,7 +301,7 @@
 
     ensureTokenizer()
       .then(function () {
-        if (!settings.enabled || generation !== scanGeneration) {
+        if (!canHighlight() || generation !== scanGeneration) {
           return;
         }
         roots.forEach(function (root) {
@@ -300,7 +318,7 @@
       })
       .finally(function () {
         processing = false;
-        if (!scheduled && pendingRoots.size > 0 && settings.enabled) {
+        if (!scheduled && pendingRoots.size > 0 && canHighlight()) {
           scheduled = true;
           window.setTimeout(processPendingRoots, 75);
         }
@@ -323,7 +341,7 @@
   }
 
   function handleMutations(mutations) {
-    if (!settings.enabled) {
+    if (!canHighlight()) {
       return;
     }
 
@@ -388,7 +406,7 @@
         return;
       }
 
-      var wasEnabled = settings.enabled;
+      var wasHighlighting = canHighlight();
       if (changes.enabled) {
         settings.enabled = changes.enabled.newValue !== false;
         state.enabled = settings.enabled;
@@ -400,13 +418,14 @@
 
       if (changes[helpers.UNDERLINE_KEY]) {
         appearance = helpers.readAppearance(changes[helpers.UNDERLINE_KEY].newValue);
-        document.querySelectorAll(ANNOTATION_SELECTOR).forEach(function (span) {
-          helpers.styleUnderline(span, span.dataset.libreFuriganaCategory, appearance);
-        });
       }
 
-      if (wasEnabled !== settings.enabled || changes[STORAGE_KEY]) {
+      if (wasHighlighting !== canHighlight() || changes[STORAGE_KEY]) {
         reprocessPage();
+      } else if (changes[helpers.UNDERLINE_KEY] && canHighlight()) {
+        document.querySelectorAll(ANNOTATION_SELECTOR).forEach(function (span) {
+          helpers.styleWord(span, span.dataset.libreFuriganaCategory, appearance);
+        });
       }
     });
   }

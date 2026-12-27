@@ -14,7 +14,7 @@ class FileXMLHttpRequest {
     try {
       const filePath = this.url.startsWith("file:")
         ? fileURLToPath(this.url)
-        : path.resolve(__dirname, "../popup", this.url);
+        : path.resolve(__dirname, "..", this.url);
       const buffer = fs.readFileSync(filePath);
       this.status = 200;
       this.response = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
@@ -35,14 +35,15 @@ const context = {
   XMLHttpRequest: FileXMLHttpRequest
 };
 context.window = context;
+context.self = context;
 context.globalThis = context;
-vm.createContext(context);
+vm.createContext(context, { codeGeneration: { strings: false, wasm: false } });
 vm.runInContext(source, context);
 
 const helpersSource = fs.readFileSync(path.join(__dirname, "../src/furigana.js"), "utf8");
 vm.runInContext(helpersSource, context);
 
-const dictUrl = "../vendor/kuromoji/dict";
+const dictUrl = "vendor/kuromoji/dict";
 
 new Promise((resolve, reject) => {
   context.kuromoji.builder({ dicPath: dictUrl }).build((error, tokenizer) => {

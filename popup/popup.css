@@ -33,20 +33,20 @@
 
 body {
   margin: 0;
-  inline-size: 360px;
+  inline-size: 392px;
   max-inline-size: 100vw;
   background: var(--canvas);
   color: var(--ink);
   accent-color: var(--accent);
 }
 
-main { display: grid; gap: 12px; padding: 14px; }
+main { display: grid; gap: 8px; padding: 8px 12px; }
 
 .masthead {
   display: flex;
   gap: 10px;
   align-items: center;
-  min-height: 48px;
+  min-height: 40px;
   padding-inline: 2px;
 }
 
@@ -55,8 +55,9 @@ h1, h2, p { margin: 0; }
 h1 { font-size: 21px; line-height: 1.2; letter-spacing: -0.035em; }
 h2 { font-size: 14px; font-weight: 720; }
 p { overflow-wrap: anywhere; }
-#status { color: var(--muted); font-size: 11px; }
-#status:empty, #statusMessage:empty, #appearanceStatus:empty { display: none; }
+#status, #syncStatus, .disclosure { color: var(--muted); font-size: 11px; }
+#syncStatus.error { color: var(--danger); }
+#syncStatus:empty, #status:empty, #statusMessage:empty, #appearanceStatus:empty { display: none; }
 
 .switch {
   display: flex;
@@ -93,14 +94,14 @@ p { overflow-wrap: anywhere; }
 
 .panel {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 6px;
+  padding: 10px;
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: 13px;
 }
 
-.fields, .palette, .actions {
+.fields, .highlight-modes, .sliders, .actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
@@ -109,11 +110,11 @@ p { overflow-wrap: anywhere; }
 label { color: var(--muted); }
 .fields label { display: grid; gap: 4px; font-weight: 600; }
 
-input, button { font: inherit; }
+input, button, select { font: inherit; }
 
-input[type="text"], button {
+input[type="text"], button, select {
   min-inline-size: 0;
-  padding: 7px 9px;
+  padding: 5px 8px;
   border: 1px solid var(--edge);
   border-radius: 7px;
   background: var(--well);
@@ -131,25 +132,41 @@ button.danger, .error, .warning, #appearanceStatus { color: var(--danger); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-fieldset { display: grid; gap: 10px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+fieldset { display: grid; gap: 6px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.highlight-modes .switch { justify-content: space-between; padding-inline: 5px; font-size: 12px; }
+.palette-picker { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; }
+.palette-picker select { padding-block: 5px; cursor: pointer; }
+.palette[data-tone="dark"] { --well: #282a36; --ink: #f8f8f2; --muted: #cdd6f4; }
+.palette[data-tone="light"] { --well: #faf8f3; --ink: #242432; --muted: #565e75; }
 
+.category-heading {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.palette { display: grid; gap: 3px; }
 .sample {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 112px 24px 54px 1fr;
   align-items: center;
-  gap: 7px;
-  padding: 6px 7px;
+  gap: 6px;
+  padding: 2px 7px;
   background: var(--well);
   border: 1px solid var(--edge);
   border-radius: 8px;
 }
 
-.sample b { display: block; font-size: 11px; color: var(--muted); }
-.sample .ink { color: var(--ink); font-size: 15px; text-decoration-line: underline; text-underline-offset: 3px; }
+.sample label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.sample input[type="checkbox"] { margin: 0; cursor: pointer; }
+.stats { text-align: end; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sample .ink { color: var(--ink); font-size: 15px; text-underline-offset: 3px; }
 
 input[type="color"] {
   width: 24px;
-  height: 28px;
+  height: 24px;
   padding: 2px;
   border: 1px solid var(--edge);
   border-radius: 6px;
@@ -157,12 +174,15 @@ input[type="color"] {
   cursor: pointer;
 }
 
-.thickness {
+.range {
+  min-width: 0;
+  font-size: 12px;
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 2px 6px;
 }
 
-.thickness output { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 650; }
+.range output { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 650; }
 input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; cursor: pointer; }
+input[type="range"]:disabled { cursor: default; opacity: 0.5; }

@@ -27,3 +27,13 @@ const appearance = helpers.readAppearance({ colors: { new: "red", known: "#12345
 assert.strictEqual(appearance.colors.new, "#C82222");
 assert.strictEqual(appearance.colors.known, "#123456");
 assert.strictEqual(appearance.thickness, 3);
+
+const invalidModes = helpers.readAppearance({ colorText: "true", underline: 0 });
+assert.strictEqual(invalidModes.colorText, false);
+assert.strictEqual(invalidModes.underline, true);
+
+const invalidLayout = helpers.readAppearance({ spacing: -1, visible: { known: "false" } });
+assert.strictEqual(invalidLayout.spacing, 0.15);
+assert.strictEqual(invalidLayout.visible.known, true);
+assert.strictEqual(helpers.readAppearance({ spacing: 1 }).spacing, 0.15);
+assert.strictEqual(helpers.readAppearance({ spacing: "0" }).spacing, 0.15);

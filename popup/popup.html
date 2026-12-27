@@ -21,12 +21,20 @@
       </header>
 
       <section class="panel" aria-labelledby="ankiTitle">
-        <h2 id="ankiTitle">Anki vocabulary</h2>
+        <div class="section-heading">
+          <h2 id="ankiTitle">Anki vocabulary</h2>
+          <label class="switch">
+            <span>Auto-sync every 30 min</span>
+            <input id="autoSync" type="checkbox" role="switch" disabled />
+          </label>
+        </div>
         <div class="fields">
           <label for="deckName">Deck<input type="text" id="deckName" value="Mining" /></label>
           <label for="fieldName">Word field<input type="text" id="fieldName" value="Word" /></label>
         </div>
         <button id="load" class="primary" type="button">Import vocabulary</button>
+        <p class="disclosure">Local AnkiConnect receives the deck name and card IDs.</p>
+        <p id="syncStatus" role="status"></p>
         <p id="statusMessage" role="status"></p>
         <div id="emptyImportActions" class="actions" hidden>
           <button id="clearVocabulary" class="danger" type="button">Clear vocabulary</button>
@@ -36,26 +44,70 @@
 
       <section class="panel" aria-labelledby="appearanceTitle">
         <div class="section-heading">
-          <h2 id="appearanceTitle">Underlines</h2>
+          <h2 id="appearanceTitle">Highlighting</h2>
           <button id="resetAppearance" class="quiet" type="button" disabled>Reset</button>
         </div>
-        <fieldset id="appearanceControls" disabled aria-label="Underline appearance">
-          <div class="palette">
-            <label class="sample"><input id="color-new" type="color" /><span><b>New</b><span id="sample-new" class="ink" lang="ja">新聞</span></span></label>
-            <label class="sample"><input id="color-learning" type="color" /><span><b>Learning</b><span id="sample-learning" class="ink" lang="ja">勉強</span></span></label>
-            <label class="sample"><input id="color-known" type="color" /><span><b>Known</b><span id="sample-known" class="ink" lang="ja">日本語</span></span></label>
-            <label class="sample"><input id="color-unknown" type="color" /><span><b>Outside deck</b><span id="sample-unknown" class="ink" lang="ja">未知</span></span></label>
+        <fieldset id="appearanceControls" disabled aria-labelledby="appearanceTitle">
+          <div class="highlight-modes">
+            <label class="switch">
+              <span>Text color</span>
+              <input id="colorText" type="checkbox" role="switch" />
+            </label>
+            <label class="switch">
+              <span>Underline</span>
+              <input id="underline" type="checkbox" role="switch" />
+            </label>
           </div>
-          <div class="thickness">
-            <label for="thickness">Line thickness</label>
-            <output id="thicknessValue" for="thickness">3 px</output>
-            <input id="thickness" type="range" min="1" max="8" step="1" value="3" />
+          <label class="palette-picker">
+            Palette
+            <select id="palette"></select>
+          </label>
+          <div class="category-heading">
+            <span>Highlight categories</span>
+            <span id="wordTotal">Page stats</span>
+          </div>
+          <div class="palette" id="palettePreview">
+            <div class="sample">
+              <label><input id="visible-new" type="checkbox" />New</label>
+              <input id="color-new" type="color" aria-label="New color" />
+              <span id="sample-new" class="ink" lang="ja">新聞</span>
+              <span id="stats-new" class="stats">—</span>
+            </div>
+            <div class="sample">
+              <label><input id="visible-learning" type="checkbox" />Learning</label>
+              <input id="color-learning" type="color" aria-label="Learning color" />
+              <span id="sample-learning" class="ink" lang="ja">勉強</span>
+              <span id="stats-learning" class="stats">—</span>
+            </div>
+            <div class="sample">
+              <label><input id="visible-known" type="checkbox" />Known</label>
+              <input id="color-known" type="color" aria-label="Known color" />
+              <span id="sample-known" class="ink" lang="ja">日本語</span>
+              <span id="stats-known" class="stats">—</span>
+            </div>
+            <div class="sample">
+              <label><input id="visible-unknown" type="checkbox" />Outside deck</label>
+              <input id="color-unknown" type="color" aria-label="Outside deck color" />
+              <span id="sample-unknown" class="ink" lang="ja">未知</span>
+              <span id="stats-unknown" class="stats">—</span>
+            </div>
+          </div>
+          <div class="sliders">
+            <div class="range">
+              <label for="thickness">Line thickness</label>
+              <output id="thicknessValue" for="thickness">3 px</output>
+              <input id="thickness" type="range" min="1" max="8" step="1" value="3" />
+            </div>
+            <div class="range">
+              <label for="spacing">Word spacing</label>
+              <output id="spacingValue" for="spacing">0.15 em</output>
+              <input id="spacing" type="range" min="0" max="0.5" step="0.05" value="0.15" />
+            </div>
           </div>
         </fieldset>
         <p id="appearanceStatus" role="status"></p>
       </section>
     </main>
-    <script src="../vendor/kuromoji/kuromoji.js"></script>
     <script src="../src/furigana.js"></script>
     <script src="popup.js"></script>
   </body>

@@ -17,21 +17,41 @@
 
   function readAppearance(value) {
     const colors = {};
+    const visible = {};
     for (const category of Object.keys(DEFAULT_COLORS)) {
+      visible[category] = value?.visible?.[category] !== false;
       const color = value?.colors?.[category];
       colors[category] = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
         ? color : DEFAULT_COLORS[category];
     }
     const thickness = value?.thickness;
+    const spacing = value?.spacing;
     return {
       colors,
+      visible,
+      spacing: Number.isFinite(spacing) && spacing >= 0 && spacing <= 0.5 ? spacing : 0.15,
+      colorText: value?.colorText === true,
+      underline: value?.underline !== false,
       thickness: Number.isInteger(thickness) && thickness >= 1 && thickness <= 8 ? thickness : 3,
     };
   }
 
-  function styleUnderline(element, category, appearance) {
-    element.style.textDecorationColor = appearance.colors[category];
-    element.style.textDecorationThickness = appearance.thickness + "px";
+  function styleHighlight(element, category, appearance) {
+    const visible = appearance.visible[category] === true;
+    const color = appearance.colors[category];
+    const underline = visible && appearance.underline;
+    element.style.color = visible && appearance.colorText ? color : "";
+    element.style.textDecorationLine = underline ? "underline" : "none";
+    element.style.textDecorationColor = underline ? color : "";
+    element.style.textDecorationThickness = underline ? appearance.thickness + "px" : "";
+  }
+
+  function styleWord(span, category, appearance) {
+    styleHighlight(span, category, appearance);
+    const visible = appearance.visible[category] === true;
+    span.style.display = visible ? "inline-block" : "inline";
+    span.style.marginInlineEnd = visible ? appearance.spacing + "em" : "";
+    span.title = visible ? span.dataset.libreFuriganaKey + " · " + category : "";
   }
 
   function textHasKanji(text) {
@@ -90,12 +110,9 @@
     var span = documentRef.createElement("span");
     span.className = "libre-furigana-highlight";
     span.textContent = surface;
-    span.style.display = "inline-block";
-    span.style.textDecoration = "underline";
     span.dataset.libreFuriganaCategory = category;
-    styleUnderline(span, category, appearance);
-    span.style.marginInlineEnd = "0.15em";
-    span.title = key + " · " + category;
+    span.dataset.libreFuriganaKey = key;
+    styleWord(span, category, appearance);
     span.setAttribute("data-libre-furigana-ignore", "true");
     fragment.appendChild(span);
   }
@@ -171,7 +188,8 @@
   global.LibreFurigana = {
     UNDERLINE_KEY,
     readAppearance,
-    styleUnderline,
+    styleHighlight,
+    styleWord,
     createAnnotatedFragment: createAnnotatedFragment,
     getVocabularyKey: getVocabularyKey,
     getReadingKey,

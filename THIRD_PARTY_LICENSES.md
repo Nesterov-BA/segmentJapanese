@@ -1,19 +1,14 @@
-# Third-Party Licenses
+# Third-party licenses
 
 ## kuromoji.js
 
-Path: `vendor/kuromoji/kuromoji.js`
-
-License: Apache License 2.0.
-
-The full license text is at `vendor/kuromoji/LICENSE-2.0.txt`.
+`vendor/kuromoji/kuromoji.js` is the unmodified browser build from
+[kuromoji 0.1.2](https://registry.npmjs.org/kuromoji/-/kuromoji-0.1.2.tgz)
+at `package/build/kuromoji.js`. The archive includes readable source in
+`package/src/`. See [the Apache 2.0 license](vendor/kuromoji/LICENSE-2.0.txt).
 
 ## MeCab-IPADIC
 
-Path: `vendor/kuromoji/dict/*.dat.gz`
-
-License: NAIST/ICOT permissive terms.
-
-The required notice is at `vendor/kuromoji/NOTICE.md`.
-
-No online dictionary, remote API, or non-permissive analyzer is used.
+The twelve files under `vendor/kuromoji/dict/` come from `package/dict/`
+in the same release. The [NAIST/ICOT notice](vendor/kuromoji/NOTICE.md)
+contains the dictionary license and attribution.
